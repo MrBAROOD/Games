@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Main Menu</title>
+  <style>
+    body {
+      background: radial-gradient(ellipse at top, #23263a 0%, #181c2b 100%);
+      color: #fff;
+      font-family: Orbitron, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      height: 100vh;
+      justify-content: center;
+    }
+    #mainTitle {
+      font-size: 38px;
+      font-weight: bold;
+      letter-spacing: 2px;
+      margin-bottom: 18px;
+      text-shadow: 0 2px 16px #00ffd0;
+      color: #00ffd0;
+      text-align: center;
+    }
+    #subtitle {
+      font-size: 18px;
+      margin-bottom: 32px;
+      color: #fff;
+      text-shadow: 0 2px 8px #00ffd055;
+      text-align: center;
+    }
+    .menu-panel {
+      background: linear-gradient(180deg, #23263a 60%, #181c2b 100%);
+      border: 2px solid #00ffd0;
+      border-radius: 18px;
+      box-shadow: 0 8px 32px #00ffd055;
+      padding: 36px 32px 28px 32px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 340px;
+    }
+    .menu-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px 32px;
+      margin-bottom: 18px;
+      margin-top: 12px;
+    }
+    .menu-btn {
+      font-size: 20px;
+      padding: 14px 0;
+      border-radius: 12px;
+      border: none;
+      background: linear-gradient(90deg, #00ffd0 0%, #ffe600 100%);
+      color: #23263a;
+      font-family: Orbitron, Arial, sans-serif;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 2px 12px #00ffd055;
+      transition: background 0.2s, color 0.2s, transform 0.15s;
+      width: 160px;
+      text-align: center;
+      outline: none;
+      border-bottom: 4px solid #ff00c8;
+      border-top: 2px solid #fff;
+    }
+    .menu-btn:hover {
+      background: linear-gradient(90deg, #ffe600 0%, #00ffd0 100%);
+      color: #ff00c8;
+      transform: scale(1.06);
+      border-bottom: 4px solid #ffe600;
+      border-top: 2px solid #00ffd0;
+    }
+    .credits {
+      margin-top: 32px;
+      font-size: 13px;
+      color: #aaa;
+      text-align: center;
+      letter-spacing: 1px;
+    }
+    @media (max-width: 600px) {
+      .menu-grid {
+        grid-template-columns: 1fr;
+        gap: 14px 0;
+      }
+      .menu-btn {
+        width: 98vw;
+        min-width: 0;
+      }
+      .menu-panel {
+        min-width: 0;
+        padding: 18px 4vw 18px 4vw;
+      }
+    }
+  </style>
+  <link href="https://fonts.googleapis.com/css?family=Orbitron:700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="menu-panel">
+    <div id="mainTitle">Mr BAROOD Games!</div>
+    <div id="subtitle">BAROOOOD11 Games!<br>This Website Is Made By Ai Only.<br>Have Fun!</div>
+    <div class="menu-grid">
+      <button class="menu-btn" onclick="window.location.href='Games/game1.html'">Paddle Ball</button>
+      <button class="menu-btn" onclick="window.location.href='Games/game2.html'">Space Dodge</button>
+      <button class="menu-btn" onclick="window.location.href='Games/game3.html'">Laser Catcher</button>
+      <button class="menu-btn" onclick="window.location.href='Games/game4.html'">Astro Collector</button>
+      <button class="menu-btn" onclick="window.location.href='Games/game5.html'">Neon Snake</button>
+      <button class="menu-btn" onclick="window.location.href='Games/game6.html'">Orbital Rescue</button>
+      <button class="menu-btn" onclick="window.location.href='Games/game7.html'">Gravity Flip</button>
+      <button class="menu-btn" onclick="window.location.href='Games/game8.html'">Neon Dash</button>
+      <button class="menu-btn" onclick="window.location.href='Games/game9.html'">Neon Maze 100</button>
+      <button class="menu-btn" onclick="window.location.href='Games/game10.html'">Arena Game</button>
+      <button class="menu-btn" onclick="window.location.href='Games/game11.html'">Neon Sandbox</button>
+      <button class="menu-btn" onclick="window.location.href='Games/game12.html'">Neon Builder</button>
+      <button class="menu-btn" onclick="window.location.href='Games/game13.html'">Neon Dungeon: The Infinite Tower</button>
+      <button class="menu-btn" onclick="window.location.href='Games/game14.html'">Neon Ball Blaster</button>
+      <button class="menu-btn" onclick="window.location.href='Games/game15.html'">Neon Chicken Fling</button>
+      <button class="menu-btn" onclick="window.location.href='Games/game16.html'">Neon Chaos Fling</button>
+      <button class="menu-btn" onclick="window.location.href='Games/game17.html'">Neon Emoji Dodge</button>
+      <button class="menu-btn" onclick="window.location.href='Games/game18.html'">Neon Pool 8 Balls</button>
+
+    </div>
+  </div>
+  <div class="credits">
+    &copy; By BAROOOOD11
+  </div>
+</body>
+</html>
