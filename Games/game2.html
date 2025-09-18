@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Space Dodge Game</title>
+  <style>
+    body {
+      background: radial-gradient(ellipse at top, #23263a 0%, #181c2b 100%);
+      color: #fff;
+      font-family: Orbitron, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      height: 100vh;
+      justify-content: center;
+    }
+    #scoreBoard {
+      margin-bottom: 10px;
+      font-size: 20px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      text-shadow: 0 2px 8px #00ffd0;
+    }
+    canvas {
+      background: linear-gradient(180deg, #23263a 60%, #181c2b 100%);
+      border: 2px solid #00ffd0;
+      border-radius: 12px;
+      display: block;
+      box-shadow: 0 8px 32px #00ffd055;
+    }
+    #mainMenuBtn {
+      margin-top: 16px;
+      font-size: 18px;
+      padding: 6px 18px;
+      border-radius: 8px;
+      border: none;
+      background: #00ffd0;
+      color: #23263a;
+      font-family: Orbitron, Arial, sans-serif;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 2px 8px #00ffd055;
+    }
+  </style>
+  <link href="https://fonts.googleapis.com/css?family=Orbitron:700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="scoreBoard">Score: 0</div>
+  <canvas id="dodgeGame" width="350" height="480"></canvas>
+  <button id="mainMenuBtn">Main Menu</button>
+  <script>
+    // --- Space Dodge Game ---
+    const canvas = document.getElementById('dodgeGame');
+    const ctx = canvas.getContext('2d');
+
+    // Player
+    let playerW = 38, playerH = 18;
+    let playerX = (canvas.width - playerW) / 2, playerY = canvas.height - 50;
+    let playerSpeed = 6;
+
+    // Obstacles
+    let obstacles = [];
+    let obstacleTimer = 0;
+    let obstacleInterval = 60;
+    let score = 0, gameOver = false;
+
+    // Controls
+    let left = false, right = false, aKey = false, dKey = false;
+
+    function resetPlayer() {
+      playerX = (canvas.width - playerW) / 2;
+      playerY = canvas.height - 50;
+    }
+
+    function spawnObstacle() {
+      let w = 30 + Math.random() * 40;
+      let x = Math.random() * (canvas.width - w);
+      let speed = 2.5 + Math.random() * (2 + score/60);
+      obstacles.push({
+        x, y: -24, w, h: 18 + Math.random()*10,
+        speed,
+        color: `hsl(${Math.random()*360},80%,60%)`
+      });
+    }
+
+    function drawPlayer() {
+      ctx.save();
+      ctx.shadowColor = "#00ffd0";
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = "#00ffd0";
+      ctx.fillRect(playerX, playerY, playerW, playerH);
+      ctx.restore();
+      // Cockpit
+      ctx.save();
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(playerX + playerW/2 - 6, playerY + 3, 12, 8);
+      ctx.restore();
+    }
+
+    function drawObstacles() {
+      obstacles.forEach(o => {
+        ctx.save();
+        ctx.shadowColor = o.color;
+        ctx.shadowBlur = 8;
+        ctx.fillStyle = o.color;
+        ctx.fillRect(o.x, o.y, o.w, o.h);
+        ctx.restore();
+      });
+    }
+
+    function drawScore() {
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 18px Orbitron, Arial";
+      ctx.fillText("Score: " + score, 12, 28);
+      document.getElementById('scoreBoard').textContent = "Score: " + score;
+    }
+
+    function drawGameOver() {
+      ctx.save();
+      ctx.fillStyle = "#ff00c8";
+      ctx.font = "bold 32px Orbitron, Arial";
+      ctx.textAlign = "center";
+      ctx.shadowColor = "#ff00c8";
+      ctx.shadowBlur = 16;
+      ctx.fillText("GAME OVER", canvas.width/2, canvas.height/2-10);
+      ctx.font = "bold 18px Orbitron, Arial";
+      ctx.fillStyle = "#fff";
+      ctx.shadowBlur = 0;
+      ctx.fillText("Press R to Restart", canvas.width/2, canvas.height/2 + 30);
+      ctx.textAlign = "left";
+      ctx.restore();
+    }
+
+    function update() {
+      // Player movement
+      if ((left || aKey) && playerX > 0) playerX -= playerSpeed;
+      if ((right || dKey) && playerX < canvas.width - playerW) playerX += playerSpeed;
+
+      // Obstacles
+      obstacleTimer++;
+      if (obstacleTimer > obstacleInterval) {
+        spawnObstacle();
+        obstacleTimer = 0;
+        if (obstacleInterval > 24) obstacleInterval -= 0.5; // Increase difficulty
+      }
+      obstacles.forEach(o => o.y += o.speed);
+
+      // Remove off-screen obstacles and update score
+      obstacles = obstacles.filter(o => {
+        if (o.y > canvas.height) {
+          score++;
+          return false;
+        }
+        return true;
+      });
+
+      // Collision detection
+      obstacles.forEach(o => {
+        if (
+          playerX < o.x + o.w &&
+          playerX + playerW > o.x &&
+          playerY < o.y + o.h &&
+          playerY + playerH > o.y
+        ) {
+          gameOver = true;
+        }
+      });
+    }
+
+    function gameLoop() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawObstacles();
+      drawPlayer();
+      drawScore();
+      if (gameOver) {
+        drawGameOver();
+        return;
+      }
+      update();
+      requestAnimationFrame(gameLoop);
+    }
+
+    // Controls
+    document.addEventListener('keydown', e => {
+      if (e.key === 'ArrowLeft') left = true;
+      if (e.key === 'ArrowRight') right = true;
+      if (e.key === 'a' || e.key === 'A') aKey = true;
+      if (e.key === 'd' || e.key === 'D') dKey = true;
+      if (e.key === 'r' || e.key === 'R') {
+        if (gameOver) restartGame();
+      }
+    });
+    document.addEventListener('keyup', e => {
+      if (e.key === 'ArrowLeft') left = false;
+      if (e.key === 'ArrowRight') right = false;
+      if (e.key === 'a' || e.key === 'A') aKey = false;
+      if (e.key === 'd' || e.key === 'D') dKey = false;
+    });
+
+    function restartGame() {
+      score = 0;
+      gameOver = false;
+      obstacles = [];
+      obstacleInterval = 60;
+      obstacleTimer = 0;
+      resetPlayer();
+      gameLoop();
+    }
+
+    // Mouse/touch player control
+    canvas.addEventListener('mousemove', e => {
+      let rect = canvas.getBoundingClientRect();
+      let mx = e.clientX - rect.left;
+      playerX = Math.max(0, Math.min(mx - playerW/2, canvas.width - playerW));
+    });
+    canvas.addEventListener('touchmove', e => {
+      let rect = canvas.getBoundingClientRect();
+      let tx = e.touches[0].clientX - rect.left;
+      playerX = Math.max(0, Math.min(tx - playerW/2, canvas.width - playerW));
+      e.preventDefault();
+    }, {passive:false});
+
+    // Start
+    resetPlayer();
+    gameLoop();
+
+    document.getElementById('mainMenuBtn').onclick = function() {
+      window.location.href = '../index.html';
+    };
+  </script>
+</body>
+</html>

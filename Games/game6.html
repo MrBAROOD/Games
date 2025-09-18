@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Orbital Rescue</title>
+  <style>
+    body {
+      background: radial-gradient(ellipse at top, #23263a 0%, #181c2b 100%);
+      color: #fff;
+      font-family: Orbitron, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      height: 100vh;
+      justify-content: center;
+    }
+    #scoreBoard {
+      margin-bottom: 10px;
+      font-size: 20px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      text-shadow: 0 2px 8px #00ffd0;
+    }
+    canvas {
+      background: linear-gradient(180deg, #23263a 60%, #181c2b 100%);
+      border: 2px solid #00ffd0;
+      border-radius: 12px;
+      display: block;
+      box-shadow: 0 8px 32px #00ffd055;
+    }
+    #mainMenuBtn {
+      margin-top: 16px;
+      font-size: 18px;
+      padding: 6px 18px;
+      border-radius: 8px;
+      border: none;
+      background: #00ffd0;
+      color: #23263a;
+      font-family: Orbitron, Arial, sans-serif;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 2px 8px #00ffd055;
+    }
+  </style>
+  <link href="https://fonts.googleapis.com/css?family=Orbitron:700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="scoreBoard">Score: 0</div>
+  <canvas id="orbitalRescue" width="600" height="800"></canvas>
+  <button id="mainMenuBtn">Main Menu</button>
+  <script>
+    // --- Orbital Rescue ---
+    // Move your rescue pod around the orbit to catch falling astronauts and avoid space debris!
+
+    const canvas = document.getElementById('orbitalRescue');
+    const ctx = canvas.getContext('2d');
+
+    const centerX = canvas.width / 2;
+    const centerY = canvas.height / 2 + 60;
+    const orbitR = 260;
+
+    let podAngle = 0;
+    let podSpeed = 0.07;
+    let podRadius = 32;
+
+    let objects = [];
+    let objectTimer = 0, objectInterval = 60;
+    let score = 0, gameOver = false;
+    let left = false, right = false, aKey = false, dKey = false;
+
+    function spawnObject() {
+      let angle = Math.random() * Math.PI * 2;
+      let isAstronaut = Math.random() < 0.7;
+      objects.push({
+        angle,
+        r: orbitR + 220,
+        speed: 1.6 + Math.random() * (1 + score/60),
+        isAstronaut,
+        caught: false
+      });
+    }
+
+    function drawEarth() {
+      ctx.save();
+      ctx.shadowColor = "#00ffd0";
+      ctx.shadowBlur = 32;
+      ctx.fillStyle = "#23263a";
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, orbitR-120, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+      ctx.save();
+      ctx.fillStyle = "#00ffd0";
+      ctx.font = "bold 24px Orbitron, Arial";
+      ctx.textAlign = "center";
+      ctx.fillText("EARTH", centerX, centerY+10);
+      ctx.restore();
+    }
+
+    function drawPod() {
+      let px = centerX + Math.cos(podAngle) * orbitR;
+      let py = centerY + Math.sin(podAngle) * orbitR;
+      ctx.save();
+      ctx.shadowColor = "#00ffd0";
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = "#00ffd0";
+      ctx.beginPath();
+      ctx.arc(px, py, podRadius, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+      // Pod window
+      ctx.save();
+      ctx.fillStyle = "#fff";
+      ctx.beginPath();
+      ctx.arc(px, py, 12, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawObjects() {
+      objects.forEach(obj => {
+        let ox = centerX + Math.cos(obj.angle) * obj.r;
+        let oy = centerY + Math.sin(obj.angle) * obj.r;
+        ctx.save();
+        if (obj.isAstronaut) {
+          ctx.shadowColor = "#00ff77";
+          ctx.shadowBlur = 8;
+          ctx.fillStyle = "#00ff77";
+          // Astronaut: helmet
+          ctx.beginPath();
+          ctx.arc(ox, oy, 16, 0, Math.PI*2);
+          ctx.fill();
+          // Body
+          ctx.fillRect(ox-5, oy+10, 10, 18);
+        } else {
+          ctx.shadowColor = "#ff0044";
+          ctx.shadowBlur = 8;
+          ctx.fillStyle = "#ff0044";
+          // Debris: jagged shape
+          ctx.beginPath();
+          for (let i = 0; i < 7; i++) {
+            let angle = i * Math.PI * 2 / 7;
+            let len = 12 + Math.random()*8;
+            ctx.lineTo(
+              ox + Math.cos(angle) * len,
+              oy + Math.sin(angle) * len
+            );
+          }
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      });
+    }
+
+    function drawScore() {
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 20px Orbitron, Arial";
+      ctx.fillText("Score: " + score, 18, 38);
+      document.getElementById('scoreBoard').textContent = "Score: " + score;
+    }
+
+    function drawGameOver() {
+      ctx.save();
+      ctx.fillStyle = "#ff00c8";
+      ctx.font = "bold 38px Orbitron, Arial";
+      ctx.textAlign = "center";
+      ctx.shadowColor = "#ff00c8";
+      ctx.shadowBlur = 16;
+      ctx.fillText("GAME OVER", canvas.width/2, canvas.height/2-10);
+      ctx.font = "bold 22px Orbitron, Arial";
+      ctx.fillStyle = "#fff";
+      ctx.shadowBlur = 0;
+      ctx.fillText("Press R to Restart", canvas.width/2, canvas.height/2 + 36);
+      ctx.textAlign = "left";
+      ctx.restore();
+    }
+
+    function update() {
+      if ((left || aKey)) podAngle -= podSpeed;
+      if ((right || dKey)) podAngle += podSpeed;
+
+      objectTimer++;
+      if (objectTimer > objectInterval) {
+        spawnObject();
+        objectTimer = 0;
+        if (objectInterval > 28) objectInterval -= 0.10;
+      }
+      objects.forEach(obj => obj.r -= obj.speed);
+
+      // Remove off-screen
+      objects = objects.filter(obj => obj.r > orbitR-28 && !obj.caught);
+
+      // Collision: catch astronauts, lose if hit debris or miss astronaut
+      let px = centerX + Math.cos(podAngle) * orbitR;
+      let py = centerY + Math.sin(podAngle) * orbitR;
+
+      objects.forEach(obj => {
+        let ox = centerX + Math.cos(obj.angle) * obj.r;
+        let oy = centerY + Math.sin(obj.angle) * obj.r;
+        let dist = Math.hypot(px - ox, py - oy);
+
+        // Only check collision when object is close to orbit
+        if (obj.r < orbitR + 10 && obj.r > orbitR - 10 && !obj.caught) {
+          if (dist < podRadius + 14) {
+            if (obj.isAstronaut) {
+              score++;
+              obj.caught = true;
+            } else {
+              gameOver = true;
+            }
+          }
+        }
+        // Lose if astronaut reaches earth (missed)
+        if (obj.isAstronaut && obj.r <= orbitR-110 && !obj.caught) {
+          gameOver = true;
+        }
+        // Lose if debris reaches earth
+        if (!obj.isAstronaut && obj.r <= orbitR-110) {
+          gameOver = true;
+        }
+      });
+    }
+
+    function gameLoop() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawEarth();
+      drawObjects();
+      drawPod();
+      drawScore();
+      if (gameOver) {
+        drawGameOver();
+        return;
+      }
+      update();
+      requestAnimationFrame(gameLoop);
+    }
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'ArrowLeft') left = true;
+      if (e.key === 'ArrowRight') right = true;
+      if (e.key === 'a' || e.key === 'A') aKey = true;
+      if (e.key === 'd' || e.key === 'D') dKey = true;
+      if (e.key === 'r' || e.key === 'R') {
+        if (gameOver) restartGame();
+      }
+    });
+    document.addEventListener('keyup', e => {
+      if (e.key === 'ArrowLeft') left = false;
+      if (e.key === 'ArrowRight') right = false;
+      if (e.key === 'a' || e.key === 'A') aKey = false;
+      if (e.key === 'd' || e.key === 'D') dKey = false;
+    });
+
+    function restartGame() {
+      score = 0;
+      gameOver = false;
+      objects = [];
+      objectInterval = 60;
+      objectTimer = 0;
+      podAngle = 0;
+      gameLoop();
+    }
+
+    // Mouse/touch pod control
+    canvas.addEventListener('mousemove', e => {
+      let rect = canvas.getBoundingClientRect();
+      let mx = e.clientX - rect.left;
+      let angle = Math.atan2((rect.top + canvas.height/2 + 60) - e.clientY, mx - (rect.left + canvas.width/2));
+      podAngle = angle;
+    });
+    canvas.addEventListener('touchmove', e => {
+      let rect = canvas.getBoundingClientRect();
+      let tx = e.touches[0].clientX - rect.left;
+      let ty = e.touches[0].clientY - rect.top;
+      let angle = Math.atan2(centerY - ty, tx - centerX);
+      podAngle = angle;
+      e.preventDefault();
+    }, {passive:false});
+
+    gameLoop();
+
+    document.getElementById('mainMenuBtn').onclick = function() {
+      window.location.href = '../index.html';
+    };
+  </script>
+</body>
+</html>

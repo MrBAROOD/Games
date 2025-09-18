@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Neon Arena Tactics</title>
+  <style>
+    body {
+      background: radial-gradient(ellipse at top, #23263a 0%, #181c2b 100%);
+      color: #fff;
+      font-family: Orbitron, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      height: 100vh;
+      justify-content: center;
+    }
+    #scoreBoard {
+      margin-bottom: 10px;
+      font-size: 20px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      text-shadow: 0 2px 8px #00ffd0;
+    }
+    #levelBoard {
+      margin-bottom: 6px;
+      font-size: 18px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      text-shadow: 0 2px 8px #00ffd0;
+    }
+    canvas {
+      background: linear-gradient(180deg, #23263a 60%, #181c2b 100%);
+      border: 2px solid #00ffd0;
+      border-radius: 12px;
+      display: block;
+      box-shadow: 0 8px 32px #00ffd055;
+    }
+    #mainMenuBtn {
+      margin-top: 16px;
+      font-size: 18px;
+      padding: 6px 18px;
+      border-radius: 8px;
+      border: none;
+      background: #00ffd0;
+      color: #23263a;
+      font-family: Orbitron, Arial, sans-serif;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 2px 8px #00ffd055;
+    }
+    #controls {
+      margin-top: 10px;
+      color: #ffe600;
+      font-size: 15px;
+      text-align: center;
+      letter-spacing: 1px;
+    }
+  </style>
+  <link href="https://fonts.googleapis.com/css?family=Orbitron:700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="levelBoard">Wave: 1</div>
+  <div id="scoreBoard">Score: 0</div>
+  <canvas id="arenaGame" width="600" height="600"></canvas>
+  <div id="controls">
+    Controls: WASD/Arrow Keys to move<br>
+    Mouse to aim, Left Click to shoot<br>
+    Q/E to switch weapons, Space for dash, Shift for shield<br>
+    Survive waves, defeat bosses, upgrade between rounds!
+  </div>
+  <button id="mainMenuBtn">Main Menu</button>
+  <script>
+    // --- Neon Arena Tactics ---
+    // Survive waves of enemies, use multiple weapons, dash, shield, upgrades, bosses!
+
+    const canvas = document.getElementById('arenaGame');
+    const ctx = canvas.getContext('2d');
+
+    // Player
+    let player = {
+      x: 300, y: 300, r: 22, speed: 5, vx: 0, vy: 0,
+      hp: 100, maxHp: 100, shield: 0, shieldMax: 60,
+      dash: 0, dashMax: 30, dashCD: 0,
+      weapon: 0, weapons: [
+        {name:"Blaster", rate:12, speed:9, dmg:10, color:"#00ffd0"},
+        {name:"Laser", rate:5, speed:16, dmg:6, color:"#ffe600"},
+        {name:"Burst", rate:24, speed:7, dmg:5, color:"#ff00c8"}
+      ],
+      shootCD: 0,
+      upgradePoints: 0
+    };
+
+    // Game state
+    let bullets = [];
+    let enemies = [];
+    let wave = 1;
+    let score = 0;
+    let gameOver = false;
+    let boss = null;
+    let upgradeMode = false;
+
+    // Controls
+    let keys = {};
+    let mouse = {x: 300, y: 300, down: false};
+
+    function resetPlayer() {
+      player.x = 300;
+      player.y = 300;
+      player.hp = player.maxHp;
+      player.shield = player.shieldMax;
+      player.dash = player.dashMax;
+      player.dashCD = 0;
+      player.weapon = 0;
+      player.shootCD = 0;
+      player.upgradePoints = 0;
+    }
+
+    function spawnWave() {
+      enemies = [];
+      boss = null;
+      let count = Math.min(4 + wave, 18);
+      for (let i = 0; i < count; i++) {
+        let angle = Math.random() * Math.PI * 2;
+        let dist = 220 + Math.random() * 120;
+        let ex = 300 + Math.cos(angle) * dist;
+        let ey = 300 + Math.sin(angle) * dist;
+        enemies.push({
+          x: ex, y: ey, r: 18, hp: 18 + wave*2,
+          speed: 2 + wave*0.2, color: "#ff0044",
+          type: "normal", cd: 0
+        });
+      }
+      // Boss every 5 waves
+      if (wave % 5 === 0) {
+        boss = {
+          x: 300, y: 80, r: 44, hp: 180 + wave*20,
+          speed: 1.5 + wave*0.1, color: "#ffe600",
+          type: "boss", cd: 0
+        };
+      }
+    }
+
+    function drawPlayer() {
+      ctx.save();
+      ctx.shadowColor = "#00ffd0";
+      ctx.shadowBlur = 16;
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, player.r, 0, Math.PI*2);
+      ctx.fillStyle = "#00ffd0";
+      ctx.fill();
+      ctx.restore();
+      // HP bar
+      ctx.save();
+      ctx.fillStyle = "#23263a";
+      ctx.fillRect(player.x-28, player.y+player.r+8, 56, 8);
+      ctx.fillStyle = "#ff0044";
+      ctx.fillRect(player.x-28, player.y+player.r+8, 56*(player.hp/player.maxHp), 8);
+      ctx.fillStyle = "#ffe600";
+      ctx.fillRect(player.x-28, player.y+player.r+18, 56*(player.shield/player.shieldMax), 4);
+      ctx.restore();
+    }
+
+    function drawBullets() {
+      bullets.forEach(b => {
+        ctx.save();
+        ctx.shadowColor = b.color;
+        ctx.shadowBlur = 8;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 8, 0, Math.PI*2);
+        ctx.fillStyle = b.color;
+        ctx.fill();
+        ctx.restore();
+      });
+    }
+
+    function drawEnemies() {
+      enemies.forEach(e => {
+        ctx.save();
+        ctx.shadowColor = e.color;
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.r, 0, Math.PI*2);
+        ctx.fillStyle = e.color;
+        ctx.fill();
+        ctx.restore();
+        // HP bar
+        ctx.save();
+        ctx.fillStyle = "#23263a";
+        ctx.fillRect(e.x-e.r, e.y+e.r+4, e.r*2, 6);
+        ctx.fillStyle = "#ff0044";
+        ctx.fillRect(e.x-e.r, e.y+e.r+4, e.r*2*(e.hp/(18+wave*2)), 6);
+        ctx.restore();
+      });
+      if (boss) {
+        ctx.save();
+        ctx.shadowColor = boss.color;
+        ctx.shadowBlur = 18;
+        ctx.beginPath();
+        ctx.arc(boss.x, boss.y, boss.r, 0, Math.PI*2);
+        ctx.fillStyle = boss.color;
+        ctx.fill();
+        ctx.restore();
+        // Boss HP bar
+        ctx.save();
+        ctx.fillStyle = "#23263a";
+        ctx.fillRect(boss.x-boss.r, boss.y+boss.r+8, boss.r*2, 10);
+        ctx.fillStyle = "#ffe600";
+        ctx.fillRect(boss.x-boss.r, boss.y+boss.r+8, boss.r*2*(boss.hp/(180+wave*20)), 10);
+        ctx.restore();
+      }
+    }
+
+    function drawUpgrade() {
+      ctx.save();
+      ctx.fillStyle = "#00ffd0";
+      ctx.font = "bold 32px Orbitron, Arial";
+      ctx.textAlign = "center";
+      ctx.shadowColor = "#00ffd0";
+      ctx.shadowBlur = 16;
+      ctx.fillText("UPGRADE!", canvas.width/2, 120);
+      ctx.font = "bold 18px Orbitron, Arial";
+      ctx.fillStyle = "#fff";
+      ctx.shadowBlur = 0;
+      ctx.fillText("1: +Max HP | 2: +Shield | 3: +Dash | 4: +Weapon Rate | 5: +Weapon Damage", canvas.width/2, 160);
+      ctx.fillText("Press number to upgrade, then Enter to start next wave.", canvas.width/2, 190);
+      ctx.restore();
+    }
+
+    function drawUI() {
+      document.getElementById('scoreBoard').textContent = "Score: " + score;
+      document.getElementById('levelBoard').textContent = "Wave: " + wave;
+    }
+
+    function updatePlayer() {
+      // Movement
+      let dx = 0, dy = 0;
+      if (keys["w"] || keys["ArrowUp"]) dy -= 1;
+      if (keys["s"] || keys["ArrowDown"]) dy += 1;
+      if (keys["a"] || keys["ArrowLeft"]) dx -= 1;
+      if (keys["d"] || keys["ArrowRight"]) dx += 1;
+      let mag = Math.sqrt(dx*dx+dy*dy);
+      if (mag > 0) {
+        dx /= mag; dy /= mag;
+        player.x += dx * player.speed;
+        player.y += dy * player.speed;
+        // Clamp to arena
+        player.x = Math.max(player.r, Math.min(canvas.width-player.r, player.x));
+        player.y = Math.max(player.r, Math.min(canvas.height-player.r, player.y));
+      }
+      // Dash
+      if (keys[" "] && player.dashCD === 0 && player.dash > 0) {
+        player.x += dx * 60;
+        player.y += dy * 60;
+        player.dashCD = 30;
+        player.dash--;
+      }
+      if (player.dashCD > 0) player.dashCD--;
+      // Shield
+      if (keys["Shift"] && player.shield > 0) {
+        player.shield--;
+      }
+      // Weapon switch
+      if (keys["q"]) player.weapon = (player.weapon+player.weapons.length-1)%player.weapons.length;
+      if (keys["e"]) player.weapon = (player.weapon+1)%player.weapons.length;
+      // Shooting
+      if (mouse.down && player.shootCD === 0) {
+        let w = player.weapons[player.weapon];
+        let angle = Math.atan2(mouse.y-player.y, mouse.x-player.x);
+        if (w.name === "Burst") {
+          for (let i = -1; i <= 1; i++) {
+            let a = angle + i*0.18;
+            bullets.push({
+              x: player.x + Math.cos(a)*player.r,
+              y: player.y + Math.sin(a)*player.r,
+              vx: Math.cos(a)*w.speed,
+              vy: Math.sin(a)*w.speed,
+              dmg: w.dmg,
+              color: w.color,
+              life: 60
+            });
+          }
+        } else {
+          bullets.push({
+            x: player.x + Math.cos(angle)*player.r,
+            y: player.y + Math.sin(angle)*player.r,
+            vx: Math.cos(angle)*w.speed,
+            vy: Math.sin(angle)*w.speed,
+            dmg: w.dmg,
+            color: w.color,
+            life: 60
+          });
+        }
+        player.shootCD = w.rate;
+      }
+      if (player.shootCD > 0) player.shootCD--;
+    }
+
+    function updateBullets() {
+      bullets.forEach(b => {
+        b.x += b.vx;
+        b.y += b.vy;
+        b.life--;
+      });
+      bullets = bullets.filter(b => b.life > 0 && b.x > 0 && b.x < canvas.width && b.y > 0 && b.y < canvas.height);
+    }
+
+    function updateEnemies() {
+      enemies.forEach(e => {
+        // Move toward player
+        let dx = player.x - e.x;
+        let dy = player.y - e.y;
+        let mag = Math.sqrt(dx*dx+dy*dy);
+        if (mag > 0) {
+          dx /= mag; dy /= mag;
+          e.x += dx * e.speed;
+          e.y += dy * e.speed;
+        }
+        // Attack
+        if (mag < e.r + player.r) {
+          if (player.shield > 0 && keys["Shift"]) {
+            player.shield -= 2;
+          } else {
+            player.hp -= 2;
+          }
+        }
+      });
+      enemies = enemies.filter(e => e.hp > 0);
+      // Boss
+      if (boss) {
+        let dx = player.x - boss.x;
+        let dy = player.y - boss.y;
+        let mag = Math.sqrt(dx*dx+dy*dy);
+        if (mag > 0) {
+          dx /= mag; dy /= mag;
+          boss.x += dx * boss.speed;
+          boss.y += dy * boss.speed;
+        }
+        if (mag < boss.r + player.r) {
+          if (player.shield > 0 && keys["Shift"]) {
+            player.shield -= 4;
+          } else {
+            player.hp -= 4;
+          }
+        }
+        if (boss.hp <= 0) boss = null;
+      }
+    }
+
+    function updateCollisions() {
+      // Bullets vs enemies
+      bullets.forEach(b => {
+        enemies.forEach(e => {
+          let dx = b.x - e.x, dy = b.y - e.y;
+          if (Math.sqrt(dx*dx+dy*dy) < e.r+8) {
+            e.hp -= b.dmg;
+            b.life = 0;
+            score += 2;
+          }
+        });
+        if (boss) {
+          let dx = b.x - boss.x, dy = b.y - boss.y;
+          if (Math.sqrt(dx*dx+dy*dy) < boss.r+8) {
+            boss.hp -= b.dmg;
+            b.life = 0;
+            score += 5;
+          }
+        }
+      });
+    }
+
+    function checkGameOver() {
+      if (player.hp <= 0) {
+        gameOver = true;
+      }
+    }
+
+    function checkWaveClear() {
+      if (enemies.length === 0 && !boss && !upgradeMode) {
+        upgradeMode = true;
+        player.upgradePoints++;
+      }
+    }
+
+    function gameLoop() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawPlayer();
+      drawBullets();
+      drawEnemies();
+      drawUI();
+      if (upgradeMode) {
+        drawUpgrade();
+        return;
+      }
+      if (gameOver) {
+        ctx.save();
+        ctx.fillStyle = "#ff00c8";
+        ctx.font = "bold 38px Orbitron, Arial";
+        ctx.textAlign = "center";
+        ctx.shadowColor = "#ff00c8";
+        ctx.shadowBlur = 16;
+        ctx.fillText("GAME OVER", canvas.width/2, canvas.height/2-10);
+        ctx.font = "bold 22px Orbitron, Arial";
+        ctx.fillStyle = "#fff";
+        ctx.shadowBlur = 0;
+        ctx.fillText("Press R to Restart", canvas.width/2, canvas.height/2 + 36);
+        ctx.textAlign = "left";
+        ctx.restore();
+        return;
+      }
+      updatePlayer();
+      updateBullets();
+      updateEnemies();
+      updateCollisions();
+      checkGameOver();
+      checkWaveClear();
+      requestAnimationFrame(gameLoop);
+    }
+
+    document.addEventListener('keydown', e => {
+      keys[e.key] = true;
+      if (gameOver && (e.key === 'r' || e.key === 'R')) {
+        wave = 1;
+        score = 0;
+        resetPlayer();
+        spawnWave();
+        bullets = [];
+        gameOver = false;
+        upgradeMode = false;
+        gameLoop();
+      }
+      if (upgradeMode) {
+        if (e.key === '1') player.maxHp += 20;
+        if (e.key === '2') player.shieldMax += 20;
+        if (e.key === '3') player.dashMax += 10;
+        if (e.key === '4') player.weapons.forEach(w => w.rate = Math.max(3, w.rate-2));
+        if (e.key === '5') player.weapons.forEach(w => w.dmg += 2);
+        if (e.key === 'Enter') {
+          wave++;
+          resetPlayer();
+          spawnWave();
+          bullets = [];
+          upgradeMode = false;
+          gameLoop();
+        }
+      }
+      if (e.key === 'q' || e.key === 'e') {
+        // Prevent rapid switch
+        setTimeout(() => { keys[e.key] = false; }, 120);
+      }
+    });
+    document.addEventListener('keyup', e => {
+      keys[e.key] = false;
+    });
+    canvas.addEventListener('mousemove', e => {
+      let rect = canvas.getBoundingClientRect();
+      mouse.x = e.clientX - rect.left;
+      mouse.y = e.clientY - rect.top;
+    });
+    canvas.addEventListener('mousedown', () => { mouse.down = true; });
+    canvas.addEventListener('mouseup', () => { mouse.down = false; });
+
+    document.getElementById('mainMenuBtn').onclick = function() {
+      window.location.href = '../index.html';
+    };
+
+    // Start
+    resetPlayer();
+    spawnWave();
+    gameLoop();
+  </script>
+</body>
+</html>-

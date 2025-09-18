@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Neon Ball Blaster</title>
+  <style>
+    body {
+      background: radial-gradient(ellipse at top, #23263a 0%, #181c2b 100%);
+      color: #fff;
+      font-family: Orbitron, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      height: 100vh;
+      justify-content: center;
+    }
+    #gamePanel {
+      background: linear-gradient(180deg, #23263a 60%, #181c2b 100%);
+      border: 2px solid #00ffd0;
+      border-radius: 16px;
+      box-shadow: 0 8px 32px #00ffd055;
+      padding: 24px 24px 18px 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 520px;
+      margin-bottom: 12px;
+    }
+    #levelBoard, #scoreBoard, #ballsBoard {
+      margin-bottom: 10px;
+      font-size: 18px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      text-shadow: 0 2px 8px #00ffd0;
+    }
+    #controls {
+      margin-top: 10px;
+      color: #ffe600;
+      font-size: 15px;
+      text-align: center;
+      letter-spacing: 1px;
+    }
+    canvas {
+      background: linear-gradient(180deg, #23263a 60%, #181c2b 100%);
+      border: 2px solid #00ffd0;
+      border-radius: 12px;
+      display: block;
+      box-shadow: 0 8px 32px #00ffd055;
+      margin-bottom: 10px;
+    }
+    #mainMenuBtn {
+      margin-top: 16px;
+      font-size: 18px;
+      padding: 6px 18px;
+      border-radius: 8px;
+      border: none;
+      background: #00ffd0;
+      color: #23263a;
+      font-family: Orbitron, Arial, sans-serif;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 2px 8px #00ffd055;
+    }
+    #msg {
+      margin-top: 10px;
+      font-size: 16px;
+      color: #ff00c8;
+      text-align: center;
+      min-height: 24px;
+    }
+    #goalBoard {
+      margin-bottom: 10px;
+      font-size: 16px;
+      color: #ffe600;
+      text-align: center;
+    }
+  </style>
+  <link href="https://fonts.googleapis.com/css?family=Orbitron:700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="gamePanel">
+    <div id="levelBoard">Level: 1</div>
+    <div id="scoreBoard">Score: 0</div>
+    <div id="ballsBoard">Balls Left: 5</div>
+    <div id="goalBoard">Goal: Knock down all cubes using balls!</div>
+    <canvas id="blasterCanvas" width="900" height="540"></canvas>
+    <div id="controls">
+      Controls:<br>
+      Drag mouse from launcher to aim and set power<br>
+      Release to shoot ball<br>
+      R = Restart Level<br>
+      N = Next Level (after win)
+    </div>
+    <div id="msg"></div>
+    <button id="mainMenuBtn">Main Menu</button>
+  </div>
+  <script>
+    // Neon Ball Blaster: Angry Birds style, 100 levels, physics, cubes, balls
+
+    const canvas = document.getElementById('blasterCanvas');
+    const ctx = canvas.getContext('2d');
+    const msg = document.getElementById('msg');
+    const scoreBoard = document.getElementById('scoreBoard');
+    const levelBoard = document.getElementById('levelBoard');
+    const ballsBoard = document.getElementById('ballsBoard');
+    const goalBoard = document.getElementById('goalBoard');
+
+    let level = 1, maxLevel = 100, score = 0;
+    let ballsLeft = 5;
+    let cubes = [];
+    let balls = [];
+    let win = false;
+    let dragging = false;
+    let dragStart = null;
+    let dragEnd = null;
+    let launchPos = {x: 90, y: canvas.height - 90};
+    let gravity = 0.7;
+
+    function resetLevel() {
+      ballsLeft = Math.max(4, 8 - Math.floor(level/20));
+      balls = [];
+      cubes = [];
+      win = false;
+      msg.textContent = "";
+
+      // Structure settings
+      let cubeSize = 24;
+      let cols = Math.max(6, Math.min(8 + Math.floor(level/10), 10));
+      let rows = Math.max(3, Math.min(4 + Math.floor(level/15), 6));
+      let baseY = canvas.height - 60;
+      let baseX = 360;
+
+      // Build normal cubes
+      for (let r = 0; r < rows; r++) {
+        let offset = r % 2 === 0 ? 0 : Math.floor(cubeSize / 2);
+        for (let c = 0; c < cols; c++) {
+          if ((r + c) % 5 === 0 && r > 1) continue;
+          cubes.push({
+            x: baseX + c * (cubeSize + 2) + offset,
+            y: baseY - r * (cubeSize + 2),
+            w: cubeSize,
+            h: cubeSize,
+            vx: 0,
+            vy: 0,
+            alive: true,
+            rising: true,
+            targetY: baseY - r * (cubeSize + 2),
+            isRed: false
+          });
+        }
+      }
+
+      // Add the red cube on top, centered
+      let topX = baseX + Math.floor(cols/2) * (cubeSize + 2);
+      let topY = baseY - rows * (cubeSize + 2) - 32;
+      cubes.push({
+        x: topX,
+        y: topY + 80,
+        w: 28,
+        h: 28,
+        vx: 0,
+        vy: 0,
+        alive: true,
+        rising: true,
+        targetY: topY,
+        isRed: true // this is the red cube
+      });
+
+      // Animate cubes rising from underground
+      cubes.forEach(cube => {
+        cube.y = cube.targetY + 80;
+        cube.rising = true;
+      });
+
+      drawUI();
+    }
+
+    function drawUI() {
+      levelBoard.textContent = "Level: " + level;
+      scoreBoard.textContent = "Score: " + score;
+      ballsBoard.textContent = "Balls Left: " + ballsLeft;
+      goalBoard.textContent = "Goal: Knock down all cubes using balls!";
+    }
+
+    function drawCubes() {
+      cubes.forEach(cube => {
+        if (!cube.alive) return;
+        ctx.save();
+        if (cube.isRed) {
+          ctx.shadowColor = "#ff0000";
+          ctx.shadowBlur = 16;
+          ctx.fillStyle = "#ff0000";
+        } else {
+          ctx.shadowColor = "#00ffd0";
+          ctx.shadowBlur = 12;
+          ctx.fillStyle = "#23263a";
+        }
+        ctx.fillRect(cube.x, cube.y, cube.w, cube.h);
+        ctx.restore();
+        ctx.save();
+        ctx.strokeStyle = cube.isRed ? "#fff" : "#ffe600";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(cube.x, cube.y, cube.w, cube.h);
+        ctx.restore();
+      });
+    }
+
+    function drawBalls() {
+      balls.forEach(ball => {
+        ctx.save();
+        ctx.shadowColor = "#ff00c8";
+        ctx.shadowBlur = 16;
+        ctx.beginPath();
+        ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI*2);
+        ctx.fillStyle = "#ff00c8";
+        ctx.fill();
+        ctx.restore();
+        ctx.save();
+        ctx.strokeStyle = "#fff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI*2);
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
+
+    function drawLauncher() {
+      ctx.save();
+      ctx.shadowColor = "#ffe600";
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = "#ffe600";
+      ctx.beginPath();
+      ctx.arc(launchPos.x, launchPos.y, 22, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+      ctx.save();
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(launchPos.x, launchPos.y, 22, 0, Math.PI*2);
+      ctx.stroke();
+      ctx.restore();
+      // Draw aim line if dragging
+      if (dragging && dragStart && dragEnd) {
+        ctx.save();
+        ctx.strokeStyle = "#00ffd0";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(launchPos.x, launchPos.y);
+        ctx.lineTo(dragEnd.x, dragEnd.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    function drawWin() {
+      ctx.save();
+      ctx.fillStyle = "#00ffd0";
+      ctx.font = "bold 32px Orbitron, Arial";
+      ctx.textAlign = "center";
+      ctx.shadowColor = "#00ffd0";
+      ctx.shadowBlur = 16;
+      ctx.fillText("LEVEL COMPLETE!", canvas.width/2, canvas.height/2-10);
+      ctx.font = "bold 18px Orbitron, Arial";
+      ctx.fillStyle = "#fff";
+      ctx.shadowBlur = 0;
+      ctx.fillText("Press N for next level", canvas.width/2, canvas.height/2 + 28);
+      ctx.textAlign = "left";
+      ctx.restore();
+    }
+
+    function drawGameOver() {
+      ctx.save();
+      ctx.fillStyle = "#ff00c8";
+      ctx.font = "bold 32px Orbitron, Arial";
+      ctx.textAlign = "center";
+      ctx.shadowColor = "#ff00c8";
+      ctx.shadowBlur = 16;
+      ctx.fillText("OUT OF BALLS!", canvas.width/2, canvas.height/2-10);
+      ctx.font = "bold 18px Orbitron, Arial";
+      ctx.fillStyle = "#fff";
+      ctx.shadowBlur = 0;
+      ctx.fillText("Press R to Restart Level", canvas.width/2, canvas.height/2 + 28);
+      ctx.textAlign = "left";
+      ctx.restore();
+    }
+
+    function drawAll() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawCubes();
+      drawBalls();
+      drawLauncher();
+      if (win) drawWin();
+      if (!win && ballsLeft === 0 && balls.length === 0) drawGameOver();
+      drawUI();
+    }
+
+    function updateBalls() {
+      balls.forEach(ball => {
+        ball.vy += gravity;
+        ball.x += ball.vx;
+        ball.y += ball.vy;
+        // Floor
+        if (ball.y + ball.r > canvas.height) {
+          ball.y = canvas.height - ball.r;
+          ball.vy *= -0.5;
+          ball.vx *= 0.8;
+          if (Math.abs(ball.vy) < 1) ball.vy = 0;
+        }
+        // Walls
+        if (ball.x - ball.r < 0) {
+          ball.x = ball.r;
+          ball.vx *= -0.7;
+        }
+        if (ball.x + ball.r > canvas.width) {
+          ball.x = canvas.width - ball.r;
+          ball.vx *= -0.7;
+        }
+        // Cube collision
+        cubes.forEach(cube => {
+          if (!cube.alive || cube.rising) return;
+          // Simple AABB-circle collision
+          let closestX = Math.max(cube.x, Math.min(ball.x, cube.x + cube.w));
+          let closestY = Math.max(cube.y, Math.min(ball.y, cube.y + cube.h));
+          let distX = ball.x - closestX;
+          let distY = ball.y - closestY;
+          let dist = Math.sqrt(distX*distX + distY*distY);
+          if (dist < ball.r) {
+            // Make cube fly away strongly when hit
+            cube.vx += ball.vx * 1.2 + (distX * 0.15);
+            cube.vy += ball.vy * 1.2 + (distY * 0.15);
+            ball.vx *= -0.5;
+            ball.vy *= -0.5;
+          }
+        });
+      });
+      // Remove balls that are stopped
+      for (let i = balls.length-1; i >= 0; i--) {
+        let ball = balls[i];
+        if (Math.abs(ball.vx) < 0.2 && Math.abs(ball.vy) < 0.2 && ball.y + ball.r >= canvas.height-2) {
+          balls.splice(i, 1);
+        }
+      }
+    }
+
+    // Helper: Check if two cubes overlap (AABB)
+    function cubesOverlap(a, b) {
+      return (
+        a.x < b.x + b.w &&
+        a.x + a.w > b.x &&
+        a.y < b.y + b.h &&
+        a.y + a.h > b.y
+      );
+    }
+
+    // Physics: Make cubes rest on other cubes, not fall through
+    function resolveCubeCollisions() {
+      cubes.forEach(cube => {
+        if (!cube.alive || cube.rising) return;
+        // Only check for cubes below
+        cubes.forEach(other => {
+          if (
+            other !== cube &&
+            other.alive &&
+            !other.rising &&
+            cubesOverlap(
+              {x: cube.x, y: cube.y + cube.vy, w: cube.w, h: cube.h},
+              {x: other.x, y: other.y, w: other.w, h: other.h}
+            )
+          ) {
+            // If falling onto another cube, rest on top
+            if (cube.y + cube.h <= other.y + 12 && cube.vy > 0) {
+              cube.y = other.y - cube.h;
+              cube.vy = 0;
+              cube.vx *= 0.8;
+            }
+          }
+        });
+      });
+    }
+
+    // Update cubes: add collision resolution
+    function updateCubes() {
+      cubes.forEach(cube => {
+        if (!cube.alive) return;
+        if (cube.rising) {
+          cube.y -= 8;
+          if (cube.y <= cube.targetY) {
+            cube.y = cube.targetY;
+            cube.rising = false;
+          }
+          cube.vx = 0;
+          cube.vy = 0;
+          return;
+        }
+        cube.vy += gravity * 0.7;
+        cube.x += cube.vx;
+        cube.y += cube.vy;
+        cube.vx *= 0.98;
+        cube.vy *= 0.98;
+        // Floor
+        if (cube.y + cube.h > canvas.height) {
+          cube.y = canvas.height - cube.h;
+          cube.vy = 0;
+          cube.vx *= 0.8;
+        }
+        // Walls
+        if (cube.x < 0) {
+          cube.x = 0;
+          cube.vx *= -0.5;
+        }
+        if (cube.x + cube.w > canvas.width) {
+          cube.x = canvas.width - cube.w;
+          cube.vx *= -0.5;
+        }
+        // Mark as destroyed if falls below ground
+        if (cube.y > canvas.height - cube.h/2) {
+          cube.alive = false;
+          score += 50;
+        }
+      });
+      // Resolve collisions so cubes rest on each other
+      resolveCubeCollisions();
+    }
+
+    function checkWin() {
+      // Win only if the red cube has fallen to the ground (bottom of screen)
+      let redCube = cubes.find(cube => cube.isRed);
+      if (redCube && (!redCube.alive || redCube.y + redCube.h >= canvas.height - 2)) {
+        win = true;
+        msg.textContent = "Level Complete! The red cube hit the ground!";
+      }
+    }
+
+    function gameLoop() {
+      if (!win && !(ballsLeft === 0 && balls.length === 0)) {
+        updateBalls();
+        updateCubes();
+        checkWin();
+      }
+      drawAll();
+      requestAnimationFrame(gameLoop);
+    }
+
+    // Mouse controls for aiming and shooting
+    canvas.addEventListener('mousedown', e => {
+      if (win || ballsLeft === 0) return;
+      let rect = canvas.getBoundingClientRect();
+      let mx = e.clientX - rect.left;
+      let my = e.clientY - rect.top;
+      // Only allow drag from launcher
+      let dist = Math.sqrt((mx-launchPos.x)**2 + (my-launchPos.y)**2);
+      if (dist < 32) {
+        dragging = true;
+        dragStart = {x: mx, y: my};
+        dragEnd = {x: mx, y: my};
+      }
+    });
+    canvas.addEventListener('mousemove', e => {
+      if (!dragging) return;
+      let rect = canvas.getBoundingClientRect();
+      let mx = e.clientX - rect.left;
+      let my = e.clientY - rect.top;
+      dragEnd = {x: mx, y: my};
+    });
+    canvas.addEventListener('mouseup', e => {
+      if (!dragging) return;
+      dragging = false;
+      let dx = launchPos.x - dragEnd.x;
+      let dy = launchPos.y - dragEnd.y;
+      let power = Math.min(Math.sqrt(dx*dx + dy*dy), 220); // allow even more power
+      if (ballsLeft > 0 && power > 14) { // easier to shoot
+        balls.push({
+          x: launchPos.x + 28, // more offset for space
+          y: launchPos.y,
+          r: 18,
+          vx: dx * 0.33, // MUCH STRONGER SHOT
+          vy: dy * 0.33,
+        });
+        ballsLeft--;
+        drawUI();
+      }
+      dragStart = null;
+      dragEnd = null;
+    });
+    canvas.addEventListener('mouseleave', () => {
+      dragging = false;
+      dragStart = null;
+      dragEnd = null;
+    });
+
+    // Keyboard controls
+    document.addEventListener('keydown', e => {
+      if (win && (e.key === 'n' || e.key === 'N')) {
+        if (level < maxLevel) {
+          level++;
+          resetLevel();
+        }
+      }
+      if ((ballsLeft === 0 && balls.length === 0) && (e.key === 'r' || e.key === 'R')) {
+        resetLevel();
+      }
+    });
+
+    document.getElementById('mainMenuBtn').onclick = function() {
+      window.location.href = '../index.html';
+    };
+
+    resetLevel();
+    gameLoop();
+  </script>
+</body>
+</html>

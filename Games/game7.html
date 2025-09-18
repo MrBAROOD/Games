@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Gravity Flip</title>
+  <style>
+    body {
+      background: radial-gradient(ellipse at top, #23263a 0%, #181c2b 100%);
+      color: #fff;
+      font-family: Orbitron, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      height: 100vh;
+      justify-content: center;
+    }
+    #scoreBoard {
+      margin-bottom: 10px;
+      font-size: 20px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      text-shadow: 0 2px 8px #00ffd0;
+    }
+    canvas {
+      background: linear-gradient(180deg, #23263a 60%, #181c2b 100%);
+      border: 2px solid #00ffd0;
+      border-radius: 12px;
+      display: block;
+      box-shadow: 0 8px 32px #00ffd055;
+    }
+    #mainMenuBtn {
+      margin-top: 16px;
+      font-size: 18px;
+      padding: 6px 18px;
+      border-radius: 8px;
+      border: none;
+      background: #00ffd0;
+      color: #23263a;
+      font-family: Orbitron, Arial, sans-serif;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 2px 8px #00ffd055;
+    }
+  </style>
+  <link href="https://fonts.googleapis.com/css?family=Orbitron:700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="scoreBoard">Score: 0</div>
+  <canvas id="gravityFlip" width="400" height="600"></canvas>
+  <button id="mainMenuBtn">Main Menu</button>
+  <script>
+    // --- Gravity Flip (Flappy Bird Style) ---
+    // Press space or up to jump, avoid obstacles, collect stars!
+    const canvas = document.getElementById('gravityFlip');
+    const ctx = canvas.getContext('2d');
+
+    let player = { x: 80, y: 300, w: 32, h: 32, vy: 0, gravity: 0.5 };
+    let obstacles = [];
+    let stars = [];
+    let score = 0, gameOver = false;
+    let frame = 0;
+
+    function resetPlayer() {
+      player.x = 80;
+      player.y = 300;
+      player.vy = 0;
+    }
+
+    function spawnObstacle() {
+      let gapY = 120 + Math.random() * 360;
+      let gapH = 120;
+      obstacles.push({
+        x: canvas.width + 40,
+        y: 0,
+        w: 40,
+        h: gapY - gapH / 2,
+        passed: false
+      });
+      obstacles.push({
+        x: canvas.width + 40,
+        y: gapY + gapH / 2,
+        w: 40,
+        h: canvas.height - (gapY + gapH / 2),
+        passed: false
+      });
+      // Star in the gap
+      stars.push({
+        x: canvas.width + 60,
+        y: gapY,
+        r: 14,
+        collected: false
+      });
+    }
+
+    function drawPlayer() {
+      ctx.save();
+      ctx.shadowColor = "#00ffd0";
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = "#00ffd0";
+      ctx.fillRect(player.x, player.y, player.w, player.h);
+      ctx.restore();
+      ctx.save();
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(player.x + 8, player.y + 8, 16, 16);
+      ctx.restore();
+    }
+
+    function drawObstacles() {
+      ctx.save();
+      ctx.shadowColor = "#ff0044";
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = "#ff0044";
+      obstacles.forEach(o => {
+        ctx.fillRect(o.x, o.y, o.w, o.h);
+      });
+      ctx.restore();
+    }
+
+    function drawStars() {
+      ctx.save();
+      ctx.shadowColor = "#ffe600";
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = "#ffe600";
+      stars.forEach(s => {
+        if (!s.collected) {
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+      ctx.restore();
+    }
+
+    function drawScore() {
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 20px Orbitron, Arial";
+      ctx.fillText("Score: " + score, 18, 38);
+      document.getElementById('scoreBoard').textContent = "Score: " + score;
+    }
+
+    function drawGameOver() {
+      ctx.save();
+      ctx.fillStyle = "#ff00c8";
+      ctx.font = "bold 38px Orbitron, Arial";
+      ctx.textAlign = "center";
+      ctx.shadowColor = "#ff00c8";
+      ctx.shadowBlur = 16;
+      ctx.fillText("GAME OVER", canvas.width/2, canvas.height/2-10);
+      ctx.font = "bold 22px Orbitron, Arial";
+      ctx.fillStyle = "#fff";
+      ctx.shadowBlur = 0;
+      ctx.fillText("Press R to Restart", canvas.width/2, canvas.height/2 + 36);
+      ctx.textAlign = "left";
+      ctx.restore();
+    }
+
+    function update() {
+      // Gravity
+      player.vy += player.gravity;
+      if (player.vy > 8) player.vy = 8;
+      player.y += player.vy;
+
+      // Obstacles
+      obstacles.forEach(o => o.x -= 4);
+      obstacles = obstacles.filter(o => o.x + o.w > 0);
+
+      // Stars
+      stars.forEach(s => s.x -= 4);
+
+      // Collision
+      obstacles.forEach(o => {
+        if (
+          player.x < o.x + o.w &&
+          player.x + player.w > o.x &&
+          player.y < o.y + o.h &&
+          player.y + player.h > o.y
+        ) {
+          gameOver = true;
+        }
+      });
+
+      // Collect stars
+      stars.forEach(s => {
+        if (
+          !s.collected &&
+          player.x < s.x + s.r &&
+          player.x + player.w > s.x - s.r &&
+          player.y < s.y + s.r &&
+          player.y + player.h > s.y - s.r
+        ) {
+          score++;
+          s.collected = true;
+        }
+      });
+
+      // Remove off-screen stars
+      stars = stars.filter(s => s.x + s.r > 0 && !s.collected);
+
+      // Game over if player is off screen
+      if (player.y < -player.h || player.y > canvas.height) {
+        gameOver = true;
+      }
+    }
+
+    function gameLoop() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawObstacles();
+      drawStars();
+      drawPlayer();
+      drawScore();
+      if (gameOver) {
+        drawGameOver();
+        return;
+      }
+      frame++;
+      if (frame % 90 === 0) spawnObstacle();
+      update();
+      requestAnimationFrame(gameLoop);
+    }
+
+    document.addEventListener('keydown', e => {
+      if ((e.key === ' ' || e.key === 'ArrowUp') && !gameOver) {
+        player.vy = -8; // Jump up
+      }
+      if (e.key === 'r' || e.key === 'R') {
+        if (gameOver) restartGame();
+      }
+    });
+
+    function restartGame() {
+      resetPlayer();
+      obstacles = [];
+      stars = [];
+      score = 0;
+      gameOver = false;
+      frame = 0;
+      gameLoop();
+    }
+
+    resetPlayer();
+    gameLoop();
+
+    document.getElementById('mainMenuBtn').onclick = function() {
+      window.location.href = '../index.html';
+    };
+  </script>
+</body>
+</html>

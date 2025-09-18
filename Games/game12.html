@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Neon Builder</title>
+  <style>
+    body {
+      background: radial-gradient(ellipse at top, #23263a 0%, #181c2b 100%);
+      color: #fff;
+      font-family: Orbitron, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      height: 100vh;
+      justify-content: center;
+    }
+    #gamePanel {
+      background: linear-gradient(180deg, #23263a 60%, #181c2b 100%);
+      border: 2px solid #00ffd0;
+      border-radius: 16px;
+      box-shadow: 0 8px 32px #00ffd055;
+      padding: 24px 24px 18px 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 420px;
+      margin-bottom: 12px;
+    }
+    #scoreBoard {
+      margin-bottom: 10px;
+      font-size: 20px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      text-shadow: 0 2px 8px #00ffd0;
+    }
+    #controls {
+      margin-top: 10px;
+      color: #ffe600;
+      font-size: 15px;
+      text-align: center;
+      letter-spacing: 1px;
+    }
+    canvas {
+      background: linear-gradient(180deg, #23263a 60%, #181c2b 100%);
+      border: 2px solid #00ffd0;
+      border-radius: 12px;
+      display: block;
+      box-shadow: 0 8px 32px #00ffd055;
+      margin-bottom: 10px;
+    }
+    #mainMenuBtn {
+      margin-top: 16px;
+      font-size: 18px;
+      padding: 6px 18px;
+      border-radius: 8px;
+      border: none;
+      background: #00ffd0;
+      color: #23263a;
+      font-family: Orbitron, Arial, sans-serif;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 2px 8px #00ffd055;
+    }
+    #msg {
+      margin-top: 10px;
+      font-size: 16px;
+      color: #ff00c8;
+      text-align: center;
+      min-height: 24px;
+    }
+    #levelBoard {
+      margin-bottom: 6px;
+      font-size: 18px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      text-shadow: 0 2px 8px #00ffd0;
+    }
+    #goalBoard {
+      margin-bottom: 10px;
+      font-size: 16px;
+      color: #ffe600;
+      text-align: center;
+    }
+  </style>
+  <link href="https://fonts.googleapis.com/css?family=Orbitron:700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="gamePanel">
+    <div id="levelBoard">Level: 1</div>
+    <div id="scoreBoard">Score: 0</div>
+    <div id="goalBoard">Goal: Build a bridge to the neon star!</div>
+    <canvas id="builderCanvas" width="600" height="400"></canvas>
+    <div id="controls">
+      Controls: <br>
+      Left Click = Place block<br>
+      Right Click = Remove block<br>
+      R = Restart Level<br>
+      N = Next Level (after win)
+    </div>
+    <div id="msg"></div>
+    <button id="mainMenuBtn">Main Menu</button>
+  </div>
+  <script>
+    // Neon Builder: Build a bridge to reach the neon star!
+    // Physics-based, creative, puzzle challenge
+
+    const canvas = document.getElementById('builderCanvas');
+    const ctx = canvas.getContext('2d');
+    const msg = document.getElementById('msg');
+    const scoreBoard = document.getElementById('scoreBoard');
+    const levelBoard = document.getElementById('levelBoard');
+    const goalBoard = document.getElementById('goalBoard');
+
+    let level = 1, maxLevel = 20, score = 0;
+    let blocks = [];
+    let player = {x: 60, y: 340, w: 32, h: 32, vx: 0, vy: 0, onGround: false};
+    let star = {x: 520, y: 60, r: 18};
+    let win = false;
+    let gravity = 0.7;
+    let placing = true;
+    let maxBlocks = 10; // Maximum blocks allowed per level
+    let usedBlocks = 0;
+    let presetBlocks = []; // Blocks already placed for the level
+
+    function resetLevel() {
+      // Preset blocks for each level (example: ramps, platforms, etc)
+      presetBlocks = [];
+      if (level === 1) {
+        presetBlocks = [
+          {x: 120, y: 320, w: 48, h: 18},
+          {x: 168, y: 302, w: 48, h: 18}
+        ];
+        maxBlocks = 8;
+      } else if (level === 2) {
+        presetBlocks = [
+          {x: 120, y: 320, w: 48, h: 18},
+          {x: 168, y: 302, w: 48, h: 18},
+          {x: 216, y: 284, w: 48, h: 18}
+        ];
+        maxBlocks = 7;
+      } else {
+        // For higher levels, increase challenge and decrease maxBlocks
+        presetBlocks = [];
+        for (let i = 0; i < Math.min(level, 6); i++) {
+          presetBlocks.push({x: 120 + i*48, y: 320 - i*18, w: 48, h: 18});
+        }
+        maxBlocks = Math.max(5, 12 - level);
+      }
+      blocks = presetBlocks.map(b => ({...b}));
+      usedBlocks = 0;
+      player.x = 60;
+      player.y = 340;
+      player.vx = 0;
+      player.vy = 0;
+      player.onGround = false;
+      star.x = 520 - (level-1)*12;
+      star.y = 60 + (level-1)*8;
+      win = false;
+      placing = true;
+      msg.textContent = "";
+      drawUI();
+    }
+
+    function drawUI() {
+      scoreBoard.textContent = "Score: " + score;
+      levelBoard.textContent = "Level: " + level;
+      goalBoard.textContent = `Goal: Build a bridge to the neon star!<br>Blocks left: ${maxBlocks - usedBlocks}`;
+    }
+
+    function drawBlocks() {
+      blocks.forEach(b => {
+        ctx.save();
+        ctx.shadowColor = "#00ffd0";
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = "#23263a";
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+        ctx.restore();
+        ctx.save();
+        ctx.strokeStyle = "#ffe600";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(b.x, b.y, b.w, b.h);
+        ctx.restore();
+      });
+    }
+
+    function drawPlayer() {
+      ctx.save();
+      ctx.shadowColor = "#ffe600";
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = "#ffe600";
+      ctx.fillRect(player.x, player.y, player.w, player.h);
+      ctx.restore();
+      ctx.save();
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(player.x, player.y, player.w, player.h);
+      ctx.restore();
+    }
+
+    function drawStar() {
+      ctx.save();
+      ctx.shadowColor = "#ff00c8";
+      ctx.shadowBlur = 18;
+      ctx.beginPath();
+      ctx.arc(star.x, star.y, star.r, 0, Math.PI*2);
+      ctx.fillStyle = "#ff00c8";
+      ctx.fill();
+      ctx.restore();
+      ctx.save();
+      ctx.strokeStyle = "#ffe600";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(star.x, star.y, star.r, 0, Math.PI*2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawWin() {
+      ctx.save();
+      ctx.fillStyle = "#00ffd0";
+      ctx.font = "bold 32px Orbitron, Arial";
+      ctx.textAlign = "center";
+      ctx.shadowColor = "#00ffd0";
+      ctx.shadowBlur = 16;
+      ctx.fillText("LEVEL COMPLETE!", canvas.width/2, canvas.height/2-10);
+      ctx.font = "bold 18px Orbitron, Arial";
+      ctx.fillStyle = "#fff";
+      ctx.shadowBlur = 0;
+      ctx.fillText("Press N for next level", canvas.width/2, canvas.height/2 + 28);
+      ctx.textAlign = "left";
+      ctx.restore();
+    }
+
+    function drawGame() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawBlocks();
+      drawPlayer();
+      drawStar();
+      if (win) drawWin();
+    }
+
+    function updatePlayer() {
+      if (win) return;
+      player.vy += gravity;
+      player.x += player.vx;
+      player.y += player.vy;
+      player.onGround = false;
+
+      // Floor
+      if (player.y + player.h > canvas.height) {
+        player.y = canvas.height - player.h;
+        player.vy = 0;
+        player.onGround = true;
+      }
+      // Walls
+      if (player.x < 0) {
+        player.x = 0;
+        player.vx = 0;
+      }
+      if (player.x + player.w > canvas.width) {
+        player.x = canvas.width - player.w;
+        player.vx = 0;
+      }
+      // Block collision
+      blocks.forEach(b => {
+        // AABB collision
+        if (
+          player.x < b.x + b.w &&
+          player.x + player.w > b.x &&
+          player.y < b.y + b.h &&
+          player.y + player.h > b.y
+        ) {
+          // From top
+          if (player.vy > 0 && player.y + player.h - player.vy <= b.y) {
+            player.y = b.y - player.h;
+            player.vy = 0;
+            player.onGround = true;
+          }
+          // From bottom
+          if (player.vy < 0 && player.y - player.vy >= b.y + b.h) {
+            player.y = b.y + b.h;
+            player.vy = 0;
+          }
+          // From left
+          if (player.vx > 0 && player.x + player.w - player.vx <= b.x) {
+            player.x = b.x - player.w;
+            player.vx = 0;
+          }
+          // From right
+          if (player.vx < 0 && player.x - player.vx >= b.x + b.w) {
+            player.x = b.x + b.w;
+            player.vx = 0;
+          }
+        }
+      });
+
+      // Win condition
+      let dx = player.x + player.w/2 - star.x;
+      let dy = player.y + player.h/2 - star.y;
+      if (Math.sqrt(dx*dx + dy*dy) < star.r + player.w/2) {
+        win = true;
+        score += 100 * level;
+        msg.textContent = "You reached the neon star!";
+      }
+    }
+
+    function gameLoop() {
+      drawGame();
+      updatePlayer();
+      requestAnimationFrame(gameLoop);
+    }
+
+    // Mouse controls for building
+    canvas.addEventListener('mousedown', e => {
+      if (win) return;
+      let rect = canvas.getBoundingClientRect();
+      let mx = e.clientX - rect.left;
+      let my = e.clientY - rect.top;
+      if (e.button === 0 && placing) {
+        // Place block
+        let bw = 48, bh = 18;
+        let bx = Math.floor(mx / bw) * bw;
+        let by = Math.floor(my / bh) * bh;
+        // Don't place on player or star or over another block
+        let overlap = blocks.some(b =>
+          bx < b.x + b.w && bx + bw > b.x &&
+          by < b.y + b.h && by + bh > b.y
+        );
+        if (
+          !overlap &&
+          !(bx < player.x + player.w && bx + bw > player.x &&
+            by < player.y + player.h && by + bh > player.y) &&
+          !(Math.sqrt((bx+bw/2-star.x)**2 + (by+bh/2-star.y)**2) < star.r + bw/2)
+        ) {
+          if (usedBlocks < maxBlocks) {
+            blocks.push({x: bx, y: by, w: bw, h: bh});
+            usedBlocks++;
+            drawUI();
+          } else {
+            msg.textContent = "No blocks left!";
+          }
+        }
+      }
+      if (e.button === 2 && placing) {
+        // Remove block (only if not preset)
+        for (let i = blocks.length-1; i >= presetBlocks.length; i--) {
+          let b = blocks[i];
+          if (
+            mx >= b.x && mx <= b.x+b.w &&
+            my >= b.y && my <= b.y+b.h
+          ) {
+            blocks.splice(i, 1);
+            usedBlocks--;
+            drawUI();
+            break;
+          }
+        }
+      }
+    });
+    canvas.addEventListener('contextmenu', e => {
+      e.preventDefault();
+    });
+
+    // Keyboard controls for moving player
+    document.addEventListener('keydown', e => {
+      if (win && (e.key === 'n' || e.key === 'N')) {
+        if (level < maxLevel) {
+          level++;
+          resetLevel();
+        }
+      }
+      if (e.key === 'r' || e.key === 'R') {
+        resetLevel();
+      }
+      // Move player
+      if (!win && !placing) {
+        if ((e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A')) {
+          player.vx = -5;
+        }
+        if ((e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D')) {
+          player.vx = 5;
+        }
+        if ((e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W')) {
+          if (player.onGround) player.vy = -12;
+        }
+      }
+      // Switch between placing and moving
+      if (e.key === ' ' || e.key === 'Spacebar') {
+        // Do NOT check isSolvablePreset, always allow switching
+        placing = !placing;
+        msg.textContent = placing ? "Building mode: Place blocks!" : "Move mode: Control the player!";
+      }
+    });
+
+    document.getElementById('mainMenuBtn').onclick = function() {
+      window.location.href = '../index.html';
+    };
+
+    resetLevel();
+    gameLoop();
+
+    function isSolvable() {
+  // Simple BFS to check if player can reach the star using placed blocks
+  let bw = 48, bh = 18;
+  let queue = [];
+  let visited = {};
+  queue.push({x: player.x, y: player.y, vx: 0, vy: 0, onGround: false});
+  let steps = 0;
+  while (queue.length && steps < 2000) {
+    let state = queue.shift();
+    let key = `${Math.floor(state.x)},${Math.floor(state.y)},${state.onGround}`;
+    if (visited[key]) continue;
+    visited[key] = true;
+    steps++;
+
+    // Win condition
+    let dx = state.x + player.w/2 - star.x;
+    let dy = state.y + player.h/2 - star.y;
+    if (Math.sqrt(dx*dx + dy*dy) < star.r + player.w/2) return true;
+
+    // Simulate gravity
+    let vy = state.vy + gravity;
+    let x = state.x, y = state.y + vy;
+    let onGround = false;
+
+    // Floor
+    if (y + player.h > canvas.height) {
+      y = canvas.height - player.h;
+      vy = 0;
+      onGround = true;
+    }
+    // Walls
+    if (x < 0) x = 0;
+    if (x + player.w > canvas.width) x = canvas.width - player.w;
+
+    // Block collision
+    blocks.forEach(b => {
+      if (
+        x < b.x + b.w &&
+        x + player.w > b.x &&
+        y < b.y + b.h &&
+        y + player.h > b.y
+      ) {
+        // From top
+        if (vy > 0 && y + player.h - vy <= b.y) {
+          y = b.y - player.h;
+          vy = 0;
+          onGround = true;
+        }
+        // From bottom
+        if (vy < 0 && y - vy >= b.y + b.h) {
+          y = b.y + b.h;
+          vy = 0;
+        }
+      }
+    });
+
+    // Try moving left/right/jump/fall
+    let moves = [
+      {x: x-5, y: y, vx: -5, vy: vy, onGround: onGround},
+      {x: x+5, y: y, vx: 5, vy: vy, onGround: onGround},
+      {x: x, y: y, vx: 0, vy: vy, onGround: onGround}
+    ];
+    // Jump only if on ground
+    if (onGround) {
+      moves.push({x: x, y: y-12, vx: 0, vy: -12, onGround: false});
+    }
+    moves.forEach(m => {
+      // Check collision with blocks and bounds
+      let collides = blocks.some(b =>
+        m.x < b.x + b.w && m.x + player.w > b.x &&
+        m.y < b.y + b.h && m.y + player.h > b.y
+      );
+      if (
+        m.x >= 0 && m.x + player.w <= canvas.width &&
+        m.y >= 0 && m.y + player.h <= canvas.height &&
+        !collides
+      ) {
+        queue.push(m);
+      }
+    });
+  }
+  return false;
+}
+
+function isSolvablePreset() {
+  // Only use presetBlocks for the solvability check
+  let bw = 48, bh = 18;
+  let queue = [];
+  let visited = {};
+  queue.push({x: player.x, y: player.y, vx: 0, vy: 0, onGround: false});
+  let steps = 0;
+  while (queue.length && steps < 2000) {
+    let state = queue.shift();
+    let key = `${Math.floor(state.x)},${Math.floor(state.y)},${state.onGround}`;
+    if (visited[key]) continue;
+    visited[key] = true;
+    steps++;
+
+    // Win condition
+    let dx = state.x + player.w/2 - star.x;
+    let dy = state.y + player.h/2 - star.y;
+    if (Math.sqrt(dx*dx + dy*dy) < star.r + player.w/2) return true;
+
+    // Simulate gravity
+    let vy = state.vy + gravity;
+    let x = state.x, y = state.y + vy;
+    let onGround = false;
+
+    // Floor
+    if (y + player.h > canvas.height) {
+      y = canvas.height - player.h;
+      vy = 0;
+      onGround = true;
+    }
+    // Walls
+    if (x < 0) x = 0;
+    if (x + player.w > canvas.width) x = canvas.width - player.w;
+
+    // Block collision (only presetBlocks)
+    presetBlocks.forEach(b => {
+      if (
+        x < b.x + b.w &&
+        x + player.w > b.x &&
+        y < b.y + b.h &&
+        y + player.h > b.y
+      ) {
+        // From top
+        if (vy > 0 && y + player.h - vy <= b.y) {
+          y = b.y - player.h;
+          vy = 0;
+          onGround = true;
+        }
+        // From bottom
+        if (vy < 0 && y - vy >= b.y + b.h) {
+          y = b.y + b.h;
+          vy = 0;
+        }
+      }
+    });
+
+    // Try moving left/right/jump/fall
+    let moves = [
+      {x: x-5, y: y, vx: -5, vy: vy, onGround: onGround},
+      {x: x+5, y: y, vx: 5, vy: vy, onGround: onGround},
+      {x: x, y: y, vx: 0, vy: vy, onGround: onGround}
+    ];
+    // Jump only if on ground
+    if (onGround) {
+      moves.push({x: x, y: y-12, vx: 0, vy: -12, onGround: false});
+    }
+    moves.forEach(m => {
+      // Check collision with presetBlocks and bounds
+      let collides = presetBlocks.some(b =>
+        m.x < b.x + b.w && m.x + player.w > b.x &&
+        m.y < b.y + b.h && m.y + player.h > b.y
+      );
+      if (
+        m.x >= 0 && m.x + player.w <= canvas.width &&
+        m.y >= 0 && m.y + player.h <= canvas.height &&
+        !collides
+      ) {
+        queue.push(m);
+      }
+    });
+  }
+  return false;
+}
+  </script>
+</body>
+</html>

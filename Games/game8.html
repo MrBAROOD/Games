@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Neon Dash</title>
+  <style>
+    body {
+      background: radial-gradient(ellipse at top, #23263a 0%, #181c2b 100%);
+      color: #fff;
+      font-family: Orbitron, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      height: 100vh;
+      justify-content: center;
+    }
+    #scoreBoard {
+      margin-bottom: 10px;
+      font-size: 20px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      text-shadow: 0 2px 8px #00ffd0;
+    }
+    canvas {
+      background: linear-gradient(180deg, #23263a 60%, #181c2b 100%);
+      border: 2px solid #00ffd0;
+      border-radius: 12px;
+      display: block;
+      box-shadow: 0 8px 32px #00ffd055;
+    }
+    #mainMenuBtn {
+      margin-top: 16px;
+      font-size: 18px;
+      padding: 6px 18px;
+      border-radius: 8px;
+      border: none;
+      background: #00ffd0;
+      color: #23263a;
+      font-family: Orbitron, Arial, sans-serif;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 2px 8px #00ffd055;
+    }
+  </style>
+  <link href="https://fonts.googleapis.com/css?family=Orbitron:700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="scoreBoard">Score: 0</div>
+  <canvas id="neonDash" width="400" height="600"></canvas>
+  <button id="mainMenuBtn">Main Menu</button>
+  <script>
+    // --- Neon Dash ---
+    // Dodge left/right to avoid obstacles and collect orbs!
+    const canvas = document.getElementById('neonDash');
+    const ctx = canvas.getContext('2d');
+
+    let player = { x: 200, y: 520, w: 36, h: 36, lane: 1 };
+    const lanes = [100, 200, 300];
+    let obstacles = [];
+    let orbs = [];
+    let score = 0, gameOver = false;
+    let frame = 0;
+
+    function resetPlayer() {
+      player.lane = 1;
+      player.x = lanes[player.lane] - player.w/2;
+      player.y = 520;
+    }
+
+    function spawnObstacle() {
+      let lane = Math.floor(Math.random() * 3);
+      obstacles.push({
+        lane,
+        x: lanes[lane] - 18,
+        y: -40,
+        w: 36,
+        h: 36
+      });
+      // 40% chance for orb in a different lane
+      let orbLane = [0,1,2].filter(l => l !== lane)[Math.floor(Math.random()*2)];
+      if (Math.random() < 0.4) {
+        orbs.push({
+          lane: orbLane,
+          x: lanes[orbLane] - 14,
+          y: -80,
+          r: 14,
+          collected: false
+        });
+      }
+    }
+
+    function drawPlayer() {
+      ctx.save();
+      ctx.shadowColor = "#00ffd0";
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = "#00ffd0";
+      ctx.fillRect(player.x, player.y, player.w, player.h);
+      ctx.restore();
+      ctx.save();
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(player.x + 8, player.y + 8, 20, 20);
+      ctx.restore();
+    }
+
+    function drawObstacles() {
+      ctx.save();
+      ctx.shadowColor = "#ff0044";
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = "#ff0044";
+      obstacles.forEach(o => {
+        ctx.fillRect(o.x, o.y, o.w, o.h);
+      });
+      ctx.restore();
+    }
+
+    function drawOrbs() {
+      ctx.save();
+      ctx.shadowColor = "#ffe600";
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = "#ffe600";
+      orbs.forEach(o => {
+        if (!o.collected) {
+          ctx.beginPath();
+          ctx.arc(o.x + o.r, o.y + o.r, o.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+      ctx.restore();
+    }
+
+    function drawScore() {
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 20px Orbitron, Arial";
+      ctx.fillText("Score: " + score, 18, 38);
+      document.getElementById('scoreBoard').textContent = "Score: " + score;
+    }
+
+    function drawGameOver() {
+      ctx.save();
+      ctx.fillStyle = "#ff00c8";
+      ctx.font = "bold 38px Orbitron, Arial";
+      ctx.textAlign = "center";
+      ctx.shadowColor = "#ff00c8";
+      ctx.shadowBlur = 16;
+      ctx.fillText("GAME OVER", canvas.width/2, canvas.height/2-10);
+      ctx.font = "bold 22px Orbitron, Arial";
+      ctx.fillStyle = "#fff";
+      ctx.shadowBlur = 0;
+      ctx.fillText("Press R to Restart", canvas.width/2, canvas.height/2 + 36);
+      ctx.textAlign = "left";
+      ctx.restore();
+    }
+
+    function update() {
+      // Move obstacles and orbs
+      obstacles.forEach(o => o.y += 6);
+      orbs.forEach(o => o.y += 6);
+
+      // Remove off-screen
+      obstacles = obstacles.filter(o => o.y < canvas.height);
+      orbs = orbs.filter(o => o.y < canvas.height && !o.collected);
+
+      // Collision with obstacles
+      obstacles.forEach(o => {
+        if (
+          player.x < o.x + o.w &&
+          player.x + player.w > o.x &&
+          player.y < o.y + o.h &&
+          player.y + player.h > o.y
+        ) {
+          gameOver = true;
+        }
+      });
+
+      // Collect orbs
+      orbs.forEach(o => {
+        if (
+          !o.collected &&
+          player.x < o.x + o.r*2 &&
+          player.x + player.w > o.x &&
+          player.y < o.y + o.r*2 &&
+          player.y + player.h > o.y
+        ) {
+          score++;
+          o.collected = true;
+        }
+      });
+    }
+
+    function gameLoop() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawObstacles();
+      drawOrbs();
+      drawPlayer();
+      drawScore();
+      if (gameOver) {
+        drawGameOver();
+        return;
+      }
+      frame++;
+      if (frame % 50 === 0) spawnObstacle();
+      update();
+      requestAnimationFrame(gameLoop);
+    }
+
+    document.addEventListener('keydown', e => {
+      if ((e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') && player.lane > 0 && !gameOver) {
+        player.lane--;
+        player.x = lanes[player.lane] - player.w/2;
+      }
+      if ((e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') && player.lane < 2 && !gameOver) {
+        player.lane++;
+        player.x = lanes[player.lane] - player.w/2;
+      }
+      if (e.key === 'r' || e.key === 'R') {
+        if (gameOver) restartGame();
+      }
+    });
+
+    function restartGame() {
+      resetPlayer();
+      obstacles = [];
+      orbs = [];
+      score = 0;
+      gameOver = false;
+      frame = 0;
+      gameLoop();
+    }
+
+    resetPlayer();
+    gameLoop();
+
+    document.getElementById('mainMenuBtn').onclick = function() {
+      window.location.href = '../index.html';
+    };
+  </script>
+</body>
+</html>

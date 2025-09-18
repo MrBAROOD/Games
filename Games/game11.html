@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Neon Sandbox</title>
+  <style>
+    body {
+      background: radial-gradient(ellipse at top, #23263a 0%, #181c2b 100%);
+      color: #fff;
+      font-family: Orbitron, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      height: 100vh;
+      justify-content: center;
+    }
+    #controls {
+      margin-top: 10px;
+      color: #ffe600;
+      font-size: 15px;
+      text-align: center;
+      letter-spacing: 1px;
+    }
+    canvas {
+      background: linear-gradient(180deg, #23263a 60%, #181c2b 100%);
+      border: 2px solid #00ffd0;
+      border-radius: 12px;
+      display: block;
+      box-shadow: 0 8px 32px #00ffd055;
+      margin-bottom: 10px;
+    }
+    #mainMenuBtn {
+      margin-top: 16px;
+      font-size: 18px;
+      padding: 6px 18px;
+      border-radius: 8px;
+      border: none;
+      background: #00ffd0;
+      color: #23263a;
+      font-family: Orbitron, Arial, sans-serif;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 2px 8px #00ffd055;
+    }
+    #info {
+      margin-bottom: 10px;
+      font-size: 16px;
+      color: #ffe600;
+      text-align: center;
+      min-height: 24px;
+    }
+    #mapSizeBox {
+      margin-bottom: 10px;
+      color: #fff;
+      font-size: 15px;
+      text-align: center;
+    }
+    #mapSizeInput {
+      width: 60px;
+      font-size: 16px;
+      border-radius: 6px;
+      border: 1px solid #00ffd0;
+      background: #23263a;
+      color: #ffe600;
+      padding: 2px 8px;
+      margin-left: 8px;
+    }
+    #itemBox {
+      width:700px;
+      display:flex;
+      justify-content:center;
+      gap:24px;
+      margin-bottom:10px;
+    }
+    .item {
+      cursor:pointer;
+    }
+  </style>
+  <link href="https://fonts.googleapis.com/css?family=Orbitron:700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="info">Neon Sandbox: Left click to summon blocks, right click to throw, drag to move. R to reset.</div>
+  <div id="mapSizeBox">
+    Map Size: 
+    <input id="mapSizeInput" type="number" min="300" max="1200" value="700">
+    <button id="resizeBtn" style="font-size:15px;padding:2px 12px;border-radius:6px;border:none;background:#00ffd0;color:#23263a;font-weight:bold;cursor:pointer;">Resize</button>
+  </div>
+  <canvas id="sandbox" width="700" height="500"></canvas>
+  <div id="itemBox">
+    <div class="item" data-type="block">
+      <div style="width:48px;height:48px;background:#00ffd0;border-radius:8px;box-shadow:0 2px 12px #00ffd055;border:2px solid #fff;"></div>
+      <div style="text-align:center;color:#fff;font-size:13px;">Block</div>
+    </div>
+    <div class="item" data-type="longblock">
+      <div style="width:80px;height:18px;background:#ffe600;border-radius:6px;box-shadow:0 2px 12px #ffe60055;border:2px solid #fff;margin-top:15px;"></div>
+      <div style="text-align:center;color:#fff;font-size:13px;">Long Block</div>
+    </div>
+    <div class="item" data-type="smallblock">
+      <div style="width:28px;height:28px;background:#ff00c8;border-radius:6px;box-shadow:0 2px 8px #ff00c855;border:2px solid #fff;margin-top:10px;"></div>
+      <div style="text-align:center;color:#fff;font-size:13px;">Small Block</div>
+    </div>
+    <div class="item" data-type="tallblock">
+      <div style="width:28px;height:60px;background:#00ffd0;border-radius:6px;box-shadow:0 2px 8px #00ffd055;border:2px solid #fff;margin-top:2px;"></div>
+      <div style="text-align:center;color:#fff;font-size:13px;">Tall Block</div>
+    </div>
+    <div class="item" data-type="fatblock">
+      <div style="width:70px;height:28px;background:#ffe600;border-radius:6px;box-shadow:0 2px 8px #ffe60055;border:2px solid #fff;margin-top:10px;"></div>
+      <div style="text-align:center;color:#fff;font-size:13px;">Fat Block</div>
+    </div>
+  </div>
+  <div id="controls">
+    Controls: <br>
+    Left Click = Create block<br>
+    Right Click = Throw block<br>
+    Drag = Move block<br>
+    G = Toggle gravity<br>
+    R = Reset<br>
+    1/2/3 = Change block color<br>
+    You can change map size above!
+  </div>
+  <button id="mainMenuBtn">Main Menu</button>
+  <script>
+    // Neon Sandbox: Improved physics, blocks only, user can choose map size
+
+    const canvas = document.getElementById('sandbox');
+    const ctx = canvas.getContext('2d');
+    let blocks = [];
+    let gravityOn = true;
+    let dragBlock = null;
+    let dragOffset = {x:0, y:0};
+    let blockColors = ["#00ffd0", "#ffe600", "#ff00c8"];
+    let currentColor = 0;
+    let info = document.getElementById('info');
+
+    function createBlock(x, y, color, type="square") {
+      let size = canvas.width > 1000 ? 32 : 50;
+      if (type === "long") {
+        blocks.push({
+          type: "long",
+          x: x-size, y: y-size/4,
+          w: size*2, h: size/2,
+          vx: 0, vy: 0,
+          color: color,
+          dragging: false,
+          dragEnd: null,
+          angle: 0,
+          angularV: 0
+        });
+      } else if (type === "smallblock") {
+        blocks.push({
+          type: "smallblock",
+          x: x-14, y: y-14,
+          w: 28, h: 28,
+          vx: 0, vy: 0,
+          color: "#ff00c8",
+          dragging: false
+        });
+      } else if (type === "tallblock") {
+        blocks.push({
+          type: "tallblock",
+          x: x-14, y: y-30,
+          w: 28, h: 60,
+          vx: 0, vy: 0,
+          color: "#00ffd0",
+          dragging: false
+        });
+      } else if (type === "fatblock") {
+        blocks.push({
+          type: "fatblock",
+          x: x-35, y: y-14,
+          w: 70, h: 28,
+          vx: 0, vy: 0,
+          color: "#ffe600",
+          dragging: false
+        });
+      } else {
+        blocks.push({
+          type: "square",
+          x: x-size/2, y: y-size/2,
+          w: size, h: size,
+          vx: 0, vy: 0,
+          color: color,
+          dragging: false
+        });
+      }
+    }
+
+    // Add long block to item box
+    document.getElementById('itemBox').innerHTML = `
+      <div class="item" data-type="block">
+        <div style="width:48px;height:48px;background:#00ffd0;border-radius:8px;box-shadow:0 2px 12px #00ffd055;border:2px solid #fff;"></div>
+        <div style="text-align:center;color:#fff;font-size:13px;">Block</div>
+      </div>
+      <div class="item" data-type="longblock">
+        <div style="width:80px;height:18px;background:#ffe600;border-radius:6px;box-shadow:0 2px 12px #ffe60055;border:2px solid #fff;margin-top:15px;"></div>
+        <div style="text-align:center;color:#fff;font-size:13px;">Long Block</div>
+      </div>
+      <div class="item" data-type="smallblock">
+        <div style="width:28px;height:28px;background:#ff00c8;border-radius:6px;box-shadow:0 2px 8px #ff00c855;border:2px solid #fff;margin-top:10px;"></div>
+        <div style="text-align:center;color:#fff;font-size:13px;">Small Block</div>
+      </div>
+      <div class="item" data-type="tallblock">
+        <div style="width:28px;height:60px;background:#00ffd0;border-radius:6px;box-shadow:0 2px 8px #00ffd055;border:2px solid #fff;margin-top:2px;"></div>
+        <div style="text-align:center;color:#fff;font-size:13px;">Tall Block</div>
+      </div>
+      <div class="item" data-type="fatblock">
+        <div style="width:70px;height:28px;background:#ffe600;border-radius:6px;box-shadow:0 2px 8px #ffe60055;border:2px solid #fff;margin-top:10px;"></div>
+        <div style="text-align:center;color:#fff;font-size:13px;">Fat Block</div>
+      </div>
+    `;
+
+    // --- Item Box Drag ---
+    let draggingItem = null;
+    let dragItemType = null;
+
+    document.querySelectorAll('.item').forEach(item => {
+      item.addEventListener('mousedown', e => {
+        draggingItem = item;
+        dragItemType = item.getAttribute('data-type');
+        document.body.style.cursor = 'grabbing';
+      });
+    });
+
+    document.addEventListener('mouseup', e => {
+      if (draggingItem) {
+        let rect = canvas.getBoundingClientRect();
+        let mx = e.clientX - rect.left;
+        let my = e.clientY - rect.top;
+        if (
+          mx >= 0 && mx <= canvas.width &&
+          my >= 0 && my <= canvas.height
+        ) {
+          if (dragItemType === "block") {
+            createBlock(mx, my, blockColors[currentColor], "square");
+          }
+          if (dragItemType === "longblock") {
+            createBlock(mx, my, blockColors[currentColor], "long");
+          }
+          if (dragItemType === "smallblock") {
+            createBlock(mx, my, blockColors[currentColor], "smallblock");
+          }
+          if (dragItemType === "tallblock") {
+            createBlock(mx, my, blockColors[currentColor], "tallblock");
+          }
+          if (dragItemType === "fatblock") {
+            createBlock(mx, my, blockColors[currentColor], "fatblock");
+          }
+        }
+        draggingItem = null;
+        dragItemType = null;
+        document.body.style.cursor = '';
+      }
+    });
+
+    function drawBlocks() {
+      blocks.forEach(b => {
+        if (b.type === "long") {
+          ctx.save();
+          ctx.translate(b.x + b.w/2, b.y + b.h/2);
+          ctx.rotate(b.angle);
+          ctx.shadowColor = b.color;
+          ctx.shadowBlur = 16;
+          ctx.fillStyle = b.color;
+          ctx.fillRect(-b.w/2, -b.h/2, b.w, b.h);
+          ctx.restore();
+          ctx.save();
+          ctx.translate(b.x + b.w/2, b.y + b.h/2);
+          ctx.rotate(b.angle);
+          ctx.strokeStyle = "#fff";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(-b.w/2, -b.h/2, b.w, b.h);
+          ctx.restore();
+        } else {
+          ctx.save();
+          ctx.shadowColor = b.color;
+          ctx.shadowBlur = 16;
+          ctx.fillStyle = b.color;
+          ctx.fillRect(b.x, b.y, b.w, b.h);
+          ctx.restore();
+          ctx.save();
+          ctx.strokeStyle = "#fff";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(b.x, b.y, b.w, b.h);
+          ctx.restore();
+        }
+      });
+    }
+
+    function updateBlocks() {
+      blocks.forEach(b => {
+        // Gravity
+        if (!b.dragging && gravityOn) {
+          b.vy += 0.7;
+        }
+        // Move
+        if (!b.dragging) {
+          if (b.type === "long") {
+            b.x += b.vx;
+            b.y += b.vy;
+            b.angle += b.angularV;
+            b.vx *= 0.98;
+            b.vy *= 0.98;
+            b.angularV *= 0.97;
+          } else {
+            b.x += b.vx;
+            b.y += b.vy;
+            b.vx *= 0.98;
+            b.vy *= 0.98;
+          }
+        }
+        // Floor collision
+        if (b.type === "long") {
+          let bottom = b.y + b.h/2 + Math.abs(Math.sin(b.angle))*b.w/2;
+          if (bottom > canvas.height) {
+            b.y -= bottom - canvas.height;
+            b.vy *= -0.5;
+            b.angularV *= 0.8;
+            if (Math.abs(b.vy) < 1) b.vy = 0;
+          }
+        } else {
+          if (b.y + b.h > canvas.height) {
+            b.y = canvas.height - b.h;
+            b.vy *= -0.5;
+            if (Math.abs(b.vy) < 1) b.vy = 0;
+          }
+        }
+        // Wall collision
+        if (b.x < 0) {
+          b.x = 0;
+          b.vx *= -0.5;
+        }
+        if (b.x + b.w > canvas.width) {
+          b.x = canvas.width - b.w;
+          b.vx *= -0.5;
+        }
+      });
+
+      // Improved collision for all blocks (AABB)
+      for (let i = 0; i < blocks.length; i++) {
+        let a = blocks[i];
+        for (let j = i + 1; j < blocks.length; j++) {
+          let b = blocks[j];
+          // Only check if both are not being dragged
+          if (!a.dragging && !b.dragging) {
+            // Use axis-aligned bounding box for all types
+            if (
+              a.x < b.x + b.w &&
+              a.x + a.w > b.x &&
+              a.y < b.y + b.h &&
+              a.y + a.h > b.y
+            ) {
+              // Calculate overlap
+              let overlapX = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+              let overlapY = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+              // Separate along the axis of least overlap
+              if (overlapX < overlapY) {
+                if (a.x + a.w/2 < b.x + b.w/2) {
+                  a.x -= overlapX/2;
+                  b.x += overlapX/2;
+                } else {
+                  a.x += overlapX/2;
+                  b.x -= overlapX/2;
+                }
+                a.vx *= -0.5;
+                b.vx *= -0.5;
+              } else {
+                if (a.y + a.h/2 < b.y + b.h/2) {
+                  a.y -= overlapY/2;
+                  b.y += overlapY/2;
+                } else {
+                  a.y += overlapY/2;
+                  b.y -= overlapY/2;
+                }
+                a.vy *= -0.5;
+                b.vy *= -0.5;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    function drawGravityStatus() {
+      ctx.save();
+      ctx.font = "bold 18px Orbitron, Arial";
+      ctx.fillStyle = gravityOn ? "#ffe600" : "#ff00c8";
+      ctx.textAlign = "right";
+      ctx.fillText("Gravity: " + (gravityOn ? "ON" : "OFF"), canvas.width-18, 28);
+      ctx.restore();
+    }
+
+    function drawColorStatus() {
+      ctx.save();
+      ctx.font = "bold 18px Orbitron, Arial";
+      ctx.fillStyle = blockColors[currentColor];
+      ctx.textAlign = "left";
+      ctx.fillText("Block Color", 18, 28);
+      ctx.restore();
+    }
+
+    function gameLoop() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawBlocks();
+      drawGravityStatus();
+      drawColorStatus();
+      updateBlocks();
+      requestAnimationFrame(gameLoop);
+    }
+
+    // Mouse controls
+    let mouseDown = false;
+    let dragStart = null;
+    let dragLongBlock = null;
+    let dragLongEnd = null;
+    canvas.addEventListener('mousedown', e => {
+      let rect = canvas.getBoundingClientRect();
+      let mx = e.clientX - rect.left;
+      let my = e.clientY - rect.top;
+      if (e.button === 0) {
+        let found = false;
+        for (let i = blocks.length-1; i >= 0; i--) {
+          let b = blocks[i];
+          if (b.type === "long") {
+            // Check handles
+            let cx = b.x + b.w/2, cy = b.y + b.h/2;
+            let leftHandle = rotatePoint(cx, cy, b.angle, b.x, b.y + b.h/2);
+            let rightHandle = rotatePoint(cx, cy, b.angle, b.x + b.w, b.y + b.h/2);
+            if (distance(mx, my, leftHandle.x, leftHandle.y) < 14) {
+              dragLongBlock = b;
+              dragLongEnd = "left";
+              b.dragEnd = "left";
+              found = true;
+              break;
+            }
+            if (distance(mx, my, rightHandle.x, rightHandle.y) < 14) {
+              dragLongBlock = b;
+              dragLongEnd = "right";
+              b.dragEnd = "right";
+              found = true;
+              break;
+            }
+            // Else drag whole block
+            if (
+              mx >= b.x && mx <= b.x+b.w &&
+              my >= b.y && my <= b.y+b.h
+            ) {
+              dragBlock = b;
+              dragBlock.dragging = true;
+              dragOffset.x = mx - b.x;
+              dragOffset.y = my - b.y;
+              found = true;
+              break;
+            }
+          } else {
+            if (
+              mx >= b.x && mx <= b.x+b.w &&
+              my >= b.y && my <= b.y+b.h
+            ) {
+              dragBlock = b;
+              dragBlock.dragging = true;
+              dragOffset.x = mx - b.x;
+              dragOffset.y = my - b.y;
+              found = true;
+              break;
+            }
+          }
+        }
+        if (!found) {
+          createBlock(mx, my, blockColors[currentColor], "square");
+        }
+        mouseDown = true;
+        dragStart = {x: mx, y: my};
+      }
+      if (e.button === 2) {
+        throwBlock(mx, my, blockColors[currentColor]);
+      }
+    });
+    canvas.addEventListener('mousemove', e => {
+      let rect = canvas.getBoundingClientRect();
+      let mx = e.clientX - rect.left;
+      let my = e.clientY - rect.top;
+      if (dragBlock && dragBlock.dragging) {
+        dragBlock.x = mx - dragOffset.x;
+        dragBlock.y = my - dragOffset.y;
+        dragBlock.vx = 0;
+        dragBlock.vy = 0;
+      }
+      if (dragLongBlock && dragLongEnd) {
+        let b = dragLongBlock;
+        let cx = b.x + b.w/2, cy = b.y + b.h/2;
+        let angle = Math.atan2(my-cy, mx-cx);
+        b.angle = angle;
+        b.angularV = 0;
+      }
+    });
+    canvas.addEventListener('mouseup', e => {
+      if (dragBlock) {
+        dragBlock.dragging = false;
+        dragBlock = null;
+      }
+      if (dragLongBlock) {
+        dragLongBlock.dragEnd = null;
+        dragLongBlock = null;
+        dragLongEnd = null;
+      }
+      mouseDown = false;
+    });
+    canvas.addEventListener('mouseleave', () => {
+      if (dragBlock) {
+        dragBlock.dragging = false;
+        dragBlock = null;
+      }
+      if (dragLongBlock) {
+        dragLongBlock.dragEnd = null;
+        dragLongBlock = null;
+        dragLongEnd = null;
+      }
+      mouseDown = false;
+    });
+    canvas.addEventListener('contextmenu', e => {
+      e.preventDefault();
+    });
+
+    function throwBlock(x, y, color) {
+      let size = canvas.width > 1000 ? 32 : 50;
+      blocks.push({
+        type: "square",
+        x: x-size/2, y: y-size/2,
+        w: size, h: size,
+        vx: (Math.random()-0.5)*16,
+        vy: -10-Math.random()*6,
+        color: color,
+        dragging: false
+      });
+    }
+
+    // Keyboard controls
+    document.addEventListener('keydown', e => {
+      if (e.key === 'g' || e.key === 'G') {
+        gravityOn = !gravityOn;
+        info.textContent = "Gravity " + (gravityOn ? "ON" : "OFF");
+      }
+      if (e.key === 'r' || e.key === 'R') {
+        blocks = [];
+        info.textContent = "Sandbox reset!";
+      }
+      if (e.key === '1') currentColor = 0;
+      if (e.key === '2') currentColor = 1;
+      if (e.key === '3') currentColor = 2;
+    });
+
+    // Map size controls
+    document.getElementById('resizeBtn').onclick = function() {
+      let val = parseInt(document.getElementById('mapSizeInput').value);
+      if (isNaN(val) || val < 300 || val > 1200) {
+        info.textContent = "Map size must be between 300 and 1200!";
+        return;
+      }
+      canvas.width = val;
+      blocks = [];
+      info.textContent = "Map resized to " + val + "px!";
+    };
+
+    document.getElementById('mainMenuBtn').onclick = function() {
+      window.location.href = '../index.html';
+    };
+
+    gameLoop();
+
+    // Utility functions
+    function rotatePoint(cx, cy, angle, x, y) {
+      let dx = x - cx, dy = y - cy;
+      let rx = dx * Math.cos(angle) - dy * Math.sin(angle);
+      let ry = dx * Math.sin(angle) + dy * Math.cos(angle);
+      return {x: cx + rx, y: cy + ry};
+    }
+    function distance(x1, y1, x2, y2) {
+      return Math.sqrt((x1-x2)**2 + (y1-y2)**2);
+    }
+  </script>
+</body>
+</html>

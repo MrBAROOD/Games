@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Neon Chaos Fling!</title>
+  <style>
+    body {
+      background: radial-gradient(ellipse at top, #23263a 0%, #181c2b 100%);
+      color: #fff;
+      font-family: Orbitron, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      height: 100vh;
+      justify-content: center;
+    }
+    #gamePanel {
+      background: linear-gradient(180deg, #23263a 60%, #181c2b 100%);
+      border: 2px solid #00ffd0;
+      border-radius: 16px;
+      box-shadow: 0 8px 32px #00ffd055;
+      padding: 24px 24px 18px 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 640px;
+      margin-bottom: 12px;
+    }
+    #levelBoard, #scoreBoard, #ballsBoard {
+      margin-bottom: 10px;
+      font-size: 18px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      text-shadow: 0 2px 8px #00ffd0;
+    }
+    #controls {
+      margin-top: 10px;
+      color: #ffe600;
+      font-size: 15px;
+      text-align: center;
+      letter-spacing: 1px;
+    }
+    canvas {
+      background: linear-gradient(180deg, #23263a 60%, #181c2b 100%);
+      border: 2px solid #00ffd0;
+      border-radius: 12px;
+      display: block;
+      box-shadow: 0 8px 32px #00ffd055;
+      margin-bottom: 10px;
+    }
+    #mainMenuBtn {
+      margin-top: 16px;
+      font-size: 18px;
+      padding: 6px 18px;
+      border-radius: 8px;
+      border: none;
+      background: #00ffd0;
+      color: #23263a;
+      font-family: Orbitron, Arial, sans-serif;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 2px 8px #00ffd055;
+    }
+    #msg {
+      margin-top: 10px;
+      font-size: 16px;
+      color: #ff00c8;
+      text-align: center;
+      min-height: 24px;
+    }
+    #goalBoard {
+      margin-bottom: 10px;
+      font-size: 16px;
+      color: #ffe600;
+      text-align: center;
+    }
+  </style>
+  <link href="https://fonts.googleapis.com/css?family=Orbitron:700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="gamePanel">
+    <div id="levelBoard">Level: 1</div>
+    <div id="scoreBoard">Score: 0</div>
+    <div id="ballsBoard">Balls Left: 5</div>
+    <div id="goalBoard">Goal: Fling the neon ball and cause chaos! Hit all crazy objects!</div>
+    <canvas id="chaosCanvas" width="900" height="540"></canvas>
+    <div id="controls">
+      Controls:<br>
+      Drag mouse from ball to aim and set power<br>
+      Release to fling ball<br>
+      R = Restart Level<br>
+      N = Next Level (after win)
+    </div>
+    <div id="msg"></div>
+    <button id="mainMenuBtn">Main Menu</button>
+  </div>
+  <script>
+    // Neon Chaos Fling! - Fling balls, hit crazy objects, watch chaos!
+
+    const canvas = document.getElementById('chaosCanvas');
+    const ctx = canvas.getContext('2d');
+    const msg = document.getElementById('msg');
+    const scoreBoard = document.getElementById('scoreBoard');
+    const levelBoard = document.getElementById('levelBoard');
+    const ballsBoard = document.getElementById('ballsBoard');
+    const goalBoard = document.getElementById('goalBoard');
+
+    let level = 1, maxLevel = 30, score = 0;
+    let ballsLeft = 5;
+    let balls = [];
+    let win = false;
+    let dragging = false;
+    let dragStart = null;
+    let dragEnd = null;
+    let launchPos = {x: 120, y: canvas.height - 120};
+    let gravity = 0.7;
+    let chaosObjects = [];
+
+    let emojiList = [
+      "🍆", "🍑", "😂", "😜", "🥚", "🍕", "🍔", "🍟", "🥦", "🥕", "🍌", "🍉", "🍩", "🥨", "🦆", "🐔", "🐸", "🦄", "💩"
+    ];
+
+    // Make map bigger and scale objects smaller
+    canvas.width = 1400;
+    canvas.height = 800;
+
+    // Update launcher position to fit new map size
+    function resetLevel() {
+      if (level === 0) {
+        ballsLeft = 0;
+        balls = [];
+        win = false;
+        msg.textContent = "Game Over! Press R to restart.";
+        chaosObjects = [];
+        drawUI();
+        return;
+      }
+      ballsLeft = Math.max(3, 6 - Math.floor(level/10));
+      balls = [];
+      win = false;
+      msg.textContent = "";
+      launchPos = {
+        x: 80 + Math.floor(Math.random() * 180),
+        y: canvas.height - (80 + Math.floor(Math.random() * 180))
+      };
+      chaosObjects = [];
+      let objCount = Math.min(8 + Math.floor(level/2), 28);
+      for (let i = 0; i < objCount; i++) {
+        let typePool = [
+          "box", "star", "banana", "rocket", "wheel", "duck", "bomb",
+          "emoji"
+        ];
+        let type = typePool[Math.floor(Math.random()*typePool.length)];
+        let emoji = null;
+        if (type === "emoji") {
+          emoji = emojiList[Math.floor(Math.random()*emojiList.length)];
+        }
+        chaosObjects.push({
+          type,
+          emoji,
+          x: 220 + Math.random() * (canvas.width - 400),
+          y: 120 + Math.random() * (canvas.height - 260),
+          w: 24 + Math.random()*32, // smaller size for bigger map
+          h: 24 + Math.random()*32,
+          vx: 0,
+          vy: 0,
+          rot: 0,
+          vrot: 0,
+          hit: false,
+          vanishTimer: 0
+        });
+      }
+      drawUI();
+    }
+
+    function drawUI() {
+      levelBoard.textContent = "Level: " + level;
+      scoreBoard.textContent = "Score: " + score;
+      ballsBoard.textContent = "Balls Left: " + ballsLeft;
+      goalBoard.textContent = "Goal: Fling the neon ball and cause chaos! Hit all crazy objects!";
+    }
+
+    function drawChaosObjects() {
+      chaosObjects.forEach(obj => {
+        if (obj.vanishTimer && Date.now() - obj.vanishTimer > 3000) return; // vanish after 3 sec
+        ctx.save();
+        ctx.translate(obj.x + obj.w/2, obj.y + obj.h/2);
+        ctx.rotate(obj.rot);
+        if (obj.type === "box") {
+          ctx.shadowColor = "#00ffd0";
+          ctx.shadowBlur = 12;
+          ctx.fillStyle = "#23263a";
+          ctx.fillRect(-obj.w/2, -obj.h/2, obj.w, obj.h);
+          ctx.strokeStyle = "#ffe600";
+          ctx.lineWidth = 3;
+          ctx.strokeRect(-obj.w/2, -obj.h/2, obj.w, obj.h);
+        }
+        if (obj.type === "star") {
+          ctx.shadowColor = "#ffe600";
+          ctx.shadowBlur = 18;
+          ctx.fillStyle = "#ffe600";
+          ctx.beginPath();
+          for (let i = 0; i < 5; i++) {
+            ctx.lineTo(
+              Math.cos((18 + i * 72) * Math.PI / 180) * obj.w/2,
+              Math.sin((18 + i * 72) * Math.PI / 180) * obj.h/2
+            );
+            ctx.lineTo(
+              Math.cos((54 + i * 72) * Math.PI / 180) * obj.w/4,
+              Math.sin((54 + i * 72) * Math.PI / 180) * obj.h/4
+            );
+          }
+          ctx.closePath();
+          ctx.fill();
+        }
+        if (obj.type === "banana") {
+          ctx.shadowColor = "#ffe600";
+          ctx.shadowBlur = 12;
+          ctx.fillStyle = "#ffe600";
+          ctx.beginPath();
+          ctx.ellipse(0, 0, obj.w/2, obj.h/4, Math.PI/4, 0, Math.PI*2);
+          ctx.fill();
+          ctx.strokeStyle = "#ff00c8";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+        if (obj.type === "rocket") {
+          ctx.shadowColor = "#ff00c8";
+          ctx.shadowBlur = 16;
+          ctx.fillStyle = "#ff00c8";
+          ctx.fillRect(-obj.w/6, -obj.h/2, obj.w/3, obj.h);
+          ctx.beginPath();
+          ctx.moveTo(-obj.w/6, -obj.h/2);
+          ctx.lineTo(0, -obj.h/2 - obj.h/3);
+          ctx.lineTo(obj.w/6, -obj.h/2);
+          ctx.closePath();
+          ctx.fill();
+        }
+        if (obj.type === "wheel") {
+          ctx.shadowColor = "#00ffd0";
+          ctx.shadowBlur = 12;
+          ctx.fillStyle = "#00ffd0";
+          ctx.beginPath();
+          ctx.arc(0, 0, obj.w/2, 0, Math.PI*2);
+          ctx.fill();
+          ctx.strokeStyle = "#fff";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(0, 0, obj.w/2, 0, Math.PI*2);
+          ctx.stroke();
+        }
+        if (obj.type === "duck") {
+          ctx.shadowColor = "#ffe600";
+          ctx.shadowBlur = 12;
+          ctx.fillStyle = "#ffe600";
+          ctx.beginPath();
+          ctx.arc(0, 0, obj.w/3, 0, Math.PI*2);
+          ctx.fill();
+          ctx.fillStyle = "#ff00c8";
+          ctx.beginPath();
+          ctx.arc(obj.w/6, -obj.h/6, obj.w/8, 0, Math.PI*2);
+          ctx.fill();
+        }
+        if (obj.type === "bomb") {
+          ctx.shadowColor = "#ff00c8";
+          ctx.shadowBlur = 18;
+          ctx.fillStyle = "#ff00c8";
+          ctx.beginPath();
+          ctx.arc(0, 0, obj.w/2.5, 0, Math.PI*2);
+          ctx.fill();
+          ctx.strokeStyle = "#fff";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, obj.w/2.5, 0, Math.PI*2);
+          ctx.stroke();
+        }
+        if (obj.type === "emoji" && obj.emoji) {
+          ctx.font = `${Math.floor(obj.w*0.9)}px serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.shadowColor = "#00ffd0";
+          ctx.shadowBlur = 16;
+          ctx.fillText(obj.emoji, 0, 0);
+        }
+        ctx.restore();
+      });
+    }
+
+    function drawBalls() {
+      balls.forEach(ball => {
+        ctx.save();
+        ctx.shadowColor = "#ff00c8";
+        ctx.shadowBlur = 16;
+        ctx.beginPath();
+        ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI*2);
+        ctx.fillStyle = "#ff00c8";
+        ctx.fill();
+        ctx.restore();
+        ctx.save();
+        ctx.strokeStyle = "#fff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI*2);
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
+
+    function drawLauncher() {
+      ctx.save();
+      ctx.shadowColor = "#ffe600";
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = "#ffe600";
+      ctx.beginPath();
+      ctx.arc(launchPos.x, launchPos.y, 28, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+      ctx.save();
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(launchPos.x, launchPos.y, 28, 0, Math.PI*2);
+      ctx.stroke();
+      ctx.restore();
+      // Draw aim line if dragging
+      if (dragging && dragStart && dragEnd) {
+        ctx.save();
+        ctx.strokeStyle = "#00ffd0";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(launchPos.x, launchPos.y);
+        ctx.lineTo(dragEnd.x, dragEnd.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+      // Draw ball ready to launch
+      if (!dragging && ballsLeft > 0 && !win) {
+        ctx.save();
+        ctx.shadowColor = "#ff00c8";
+        ctx.shadowBlur = 16;
+        ctx.beginPath();
+        ctx.arc(launchPos.x, launchPos.y, 22, 0, Math.PI*2);
+        ctx.fillStyle = "#ff00c8";
+        ctx.fill();
+        ctx.restore();
+        ctx.save();
+        ctx.strokeStyle = "#fff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(launchPos.x, launchPos.y, 22, 0, Math.PI*2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    function drawWin() {
+      ctx.save();
+      ctx.fillStyle = "#00ffd0";
+      ctx.font = "bold 32px Orbitron, Arial";
+      ctx.textAlign = "center";
+      ctx.shadowColor = "#00ffd0";
+      ctx.shadowBlur = 16;
+      ctx.fillText("LEVEL COMPLETE!", canvas.width/2, canvas.height/2-10);
+      ctx.font = "bold 18px Orbitron, Arial";
+      ctx.fillStyle = "#fff";
+      ctx.shadowBlur = 0;
+      ctx.fillText("Press N for next level", canvas.width/2, canvas.height/2 + 28);
+      ctx.textAlign = "left";
+      ctx.restore();
+    }
+
+    function drawGameOver() {
+      ctx.save();
+      ctx.fillStyle = "#ff00c8";
+      ctx.font = "bold 32px Orbitron, Arial";
+      ctx.textAlign = "center";
+      ctx.shadowColor = "#ff00c8";
+      ctx.shadowBlur = 16;
+      ctx.fillText("OUT OF BALLS!", canvas.width/2, canvas.height/2-10);
+      ctx.font = "bold 18px Orbitron, Arial";
+      ctx.fillStyle = "#fff";
+      ctx.shadowBlur = 0;
+      ctx.fillText("Press R to Restart Level", canvas.width/2, canvas.height/2 + 28);
+      ctx.textAlign = "left";
+      ctx.restore();
+    }
+
+    function drawAll() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawChaosObjects();
+      drawBalls();
+      drawLauncher();
+      if (win) drawWin();
+      if (!win && ballsLeft === 0 && balls.length === 0) drawGameOver();
+      drawUI();
+    }
+
+    function updateBalls() {
+      balls.forEach(ball => {
+        ball.vy += gravity;
+        ball.x += ball.vx;
+        ball.y += ball.vy;
+        if (ball.y + ball.r > canvas.height) {
+          ball.y = canvas.height - ball.r;
+          ball.vy *= -0.5;
+          ball.vx *= 0.8;
+          if (Math.abs(ball.vy) < 1) ball.vy = 0;
+        }
+        if (ball.x - ball.r < 0) {
+          ball.x = ball.r;
+          ball.vx *= -1.1;
+        }
+        if (ball.x + ball.r > canvas.width) {
+          ball.x = canvas.width - ball.r;
+          ball.vx *= -1.1;
+        }
+        if (ball.y - ball.r < 0) {
+          ball.y = ball.r;
+          ball.vy *= -1.1;
+        }
+        chaosObjects.forEach(obj => {
+          if (obj.vanishTimer && Date.now() - obj.vanishTimer > 3000) return;
+          let closestX = Math.max(obj.x, Math.min(ball.x, obj.x + obj.w));
+          let closestY = Math.max(obj.y, Math.min(ball.y, obj.y + obj.h));
+          let distX = ball.x - closestX;
+          let distY = ball.y - closestY;
+          let dist = Math.sqrt(distX*distX + distY*distY);
+          if (dist < ball.r) {
+            // Less fling
+            obj.vx += distX * 0.25 + (Math.random()-0.5)*4;
+            obj.vy += distY * 0.25 + (Math.random()-0.5)*4;
+            obj.vrot += (Math.random()-0.5)*0.1;
+            obj.hit = true;
+            score += 50;
+            msg.textContent = "Chaos! " + (obj.emoji ? obj.emoji : obj.type.charAt(0).toUpperCase() + obj.type.slice(1)) + " hit!";
+            ball.vx *= -0.5;
+            ball.vy *= -0.5;
+            obj.vanishTimer = Date.now();
+            chaosObjects.forEach(other => {
+              if (other !== obj && !other.hit && !(other.vanishTimer && Date.now() - other.vanishTimer > 3000)) {
+                let ox = obj.x + obj.w/2 - (other.x + other.w/2);
+                let oy = obj.y + obj.h/2 - (other.y + other.h/2);
+                let odist = Math.sqrt(ox*ox + oy*oy);
+                if (odist < (obj.w+other.w)/2) {
+                  other.vx += ox * 0.1 + (Math.random()-0.5)*2;
+                  other.vy += oy * 0.1 + (Math.random()-0.5)*2;
+                  other.vrot += (Math.random()-0.5)*0.05;
+                  other.hit = true;
+                  other.vanishTimer = Date.now();
+                }
+              }
+            });
+          }
+        });
+      });
+      for (let i = balls.length-1; i >= 0; i--) {
+        let ball = balls[i];
+        if (Math.abs(ball.vx) < 0.2 && Math.abs(ball.vy) < 0.2 && ball.y + ball.r >= canvas.height-2) {
+          balls.splice(i, 1);
+        }
+      }
+    }
+
+    function updateChaosObjects() {
+      chaosObjects.forEach(obj => {
+        if (obj.vanishTimer && Date.now() - obj.vanishTimer > 3000) return;
+        if (!obj.hit) return;
+        obj.x += obj.vx;
+        obj.y += obj.vy;
+        obj.rot += obj.vrot;
+        obj.vy += gravity * 0.5;
+        obj.vx *= 0.98;
+        obj.vy *= 0.98;
+        obj.vrot *= 0.98;
+        // Walls bounce
+        if (obj.x < 0) {
+          obj.x = 0;
+          obj.vx *= -0.8;
+          obj.vrot *= -1;
+        }
+        if (obj.x + obj.w > canvas.width) {
+          obj.x = canvas.width - obj.w;
+          obj.vx *= -0.8;
+          obj.vrot *= -1;
+        }
+        if (obj.y < 0) {
+          obj.y = 0;
+          obj.vy *= -0.8;
+          obj.vrot *= -1;
+        }
+        if (obj.y + obj.h > canvas.height) {
+          obj.y = canvas.height - obj.h;
+          obj.vy *= -0.8;
+          obj.vrot *= -1;
+        }
+        // Bounce other objects if hit
+        chaosObjects.forEach(other => {
+          if (other !== obj && other.hit && !(other.vanishTimer && Date.now() - other.vanishTimer > 3000)) {
+            let ox = obj.x + obj.w/2 - (other.x + other.w/2);
+            let oy = obj.y + obj.h/2 - (other.y + other.h/2);
+            let odist = Math.sqrt(ox*ox + oy*oy);
+            if (odist < (obj.w+other.w)/2) {
+              other.vx += ox * 0.05 + (Math.random()-0.5)*1;
+              other.vy += oy * 0.05 + (Math.random()-0.5)*1;
+              other.vrot += (Math.random()-0.5)*0.02;
+            }
+          }
+        });
+      });
+    }
+
+    function checkWin() {
+      if (chaosObjects.every(obj => obj.hit)) {
+        win = true;
+        msg.textContent = "Level Complete! Chaos everywhere!";
+      }
+      // Lose: out of balls and none moving, go to level 0
+      if (ballsLeft === 0 && balls.length === 0 && !win) {
+        level = 0;
+        resetLevel();
+      }
+    }
+
+    function gameLoop() {
+      if (!win && !(ballsLeft === 0 && balls.length === 0)) {
+        updateBalls();
+        updateChaosObjects();
+        checkWin();
+      }
+      drawAll();
+      requestAnimationFrame(gameLoop);
+    }
+
+    // Mouse controls for aiming and shooting
+    canvas.addEventListener('mousedown', e => {
+      if (win || ballsLeft === 0) return;
+      let rect = canvas.getBoundingClientRect();
+      let mx = e.clientX - rect.left;
+      let my = e.clientY - rect.top;
+      let dist = Math.sqrt((mx-launchPos.x)**2 + (my-launchPos.y)**2);
+      if (dist < 40) {
+        dragging = true;
+        dragStart = {x: mx, y: my};
+        dragEnd = {x: mx, y: my};
+      }
+    });
+    canvas.addEventListener('mousemove', e => {
+      if (!dragging) return;
+      let rect = canvas.getBoundingClientRect();
+      let mx = e.clientX - rect.left;
+      let my = e.clientY - rect.top;
+      dragEnd = {x: mx, y: my};
+    });
+    canvas.addEventListener('mouseup', e => {
+      if (!dragging) return;
+      dragging = false;
+      let dx = launchPos.x - dragEnd.x;
+      let dy = launchPos.y - dragEnd.y;
+      let power = Math.min(Math.sqrt(dx*dx + dy*dy), 180);
+      if (ballsLeft > 0 && power > 12) {
+        balls.push({
+          x: launchPos.x + 18,
+          y: launchPos.y,
+          r: 22,
+          vx: dx * 0.18,
+          vy: dy * 0.18,
+        });
+        ballsLeft--;
+        drawUI();
+      }
+      dragStart = null;
+      dragEnd = null;
+    });
+    canvas.addEventListener('mouseleave', () => {
+      dragging = false;
+      dragStart = null;
+      dragEnd = null;
+    });
+
+    // Keyboard controls
+    document.addEventListener('keydown', e => {
+      if (level === 0 && (e.key === 'r' || e.key === 'R')) {
+        level = 1;
+        score = 0;
+        resetLevel();
+      }
+      if (win && (e.key === 'n' || e.key === 'N')) {
+        if (level < maxLevel) {
+          level++;
+          resetLevel();
+        }
+      }
+      if ((ballsLeft === 0 && balls.length === 0) && (e.key === 'r' || e.key === 'R')) {
+        level = 1;
+        score = 0;
+        resetLevel();
+      }
+    });
+
+    document.getElementById('mainMenuBtn').onclick = function() {
+      window.location.href = '../index.html';
+    };
+
+    resetLevel();
+    gameLoop();
+  </script>
+</body>
+</html>

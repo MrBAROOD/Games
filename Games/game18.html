@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Neon Pool 8 Balls!</title>
+  <style>
+    body {
+      background: radial-gradient(ellipse at top, #23263a 0%, #181c2b 100%);
+      color: #fff;
+      font-family: Orbitron, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      height: 100vh;
+      justify-content: center;
+    }
+    #gamePanel {
+      background: linear-gradient(180deg, #23263a 60%, #181c2b 100%);
+      border: 2px solid #00ffd0;
+      border-radius: 16px;
+      box-shadow: 0 8px 32px #00ffd055;
+      padding: 24px 24px 18px 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 900px;
+      margin-bottom: 12px;
+    }
+    #scoreBoard, #turnBoard {
+      margin-bottom: 10px;
+      font-size: 18px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      text-shadow: 0 2px 8px #00ffd0;
+    }
+    #controls {
+      margin-top: 10px;
+      color: #ffe600;
+      font-size: 15px;
+      text-align: center;
+      letter-spacing: 1px;
+    }
+    canvas {
+      background: linear-gradient(180deg, #23263a 60%, #181c2b 100%);
+      border: 2px solid #00ffd0;
+      border-radius: 12px;
+      display: block;
+      box-shadow: 0 8px 32px #00ffd055;
+      margin-bottom: 10px;
+    }
+    #msg {
+      margin-top: 10px;
+      font-size: 16px;
+      color: #ff00c8;
+      text-align: center;
+      min-height: 24px;
+    }
+    #mainMenuBtn {
+      margin-top: 16px;
+      font-size: 18px;
+      padding: 6px 18px;
+      border-radius: 8px;
+      border: none;
+      background: #00ffd0;
+      color: #23263a;
+      font-family: Orbitron, Arial, sans-serif;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 2px 8px #00ffd055;
+    }
+  </style>
+  <link href="https://fonts.googleapis.com/css?family=Orbitron:700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="gamePanel">
+    <div id="scoreBoard">Your Balls: 0 | Robot Balls: 0</div>
+    <div id="turnBoard">Your Turn</div>
+    <canvas id="poolCanvas" width="1200" height="600"></canvas>
+    <div id="controls">
+      Controls:<br>
+      Drag mouse from cue ball to aim and set power<br>
+      Release to shoot<br>
+      R = Restart Game
+    </div>
+    <div id="msg"></div>
+    <button id="mainMenuBtn">Main Menu</button>
+  </div>
+  <script>
+    // Neon Pool 8 Balls! - Fun pool game with a robot opponent
+
+    const canvas = document.getElementById('poolCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreBoard = document.getElementById('scoreBoard');
+    const turnBoard = document.getElementById('turnBoard');
+    const msg = document.getElementById('msg');
+
+    // Table dimensions
+    const table = {
+      x: 80, y: 80, w: canvas.width-160, h: canvas.height-160,
+      pocketR: 32
+    };
+
+    // Ball setup
+    const cueBall = {x: table.x+table.w/4, y: table.y+table.h/2, r: 18, color: "#fff", vx:0, vy:0, moving:false};
+    let balls = [];
+    let playerBalls = 0, robotBalls = 0;
+    let turn = "player";
+    let dragging = false, dragStart = null, dragEnd = null;
+    let robotThinking = false;
+
+    function setupBalls() {
+      balls = [];
+      // 8 balls in triangle
+      let startX = table.x+table.w*0.75;
+      let startY = table.y+table.h/2;
+      let gap = 38;
+      let colors = ["#ff00c8","#ffe600","#00ffd0","#ff00c8","#ffe600","#00ffd0","#ff00c8","#ffe600"];
+      let robotColor = "#00ffd0";
+      let playerColor = "#ff00c8";
+      let robotBallIdx = [0,2,4,6];
+      let playerBallIdx = [1,3,5,7];
+      for(let row=0, idx=0; row<4; row++) {
+        for(let col=0; col<=row; col++, idx++) {
+          balls.push({
+            x: startX + row*gap,
+            y: startY + (col-row/2)*gap,
+            r: 18,
+            color: robotBallIdx.includes(idx) ? robotColor : playerColor,
+            vx:0, vy:0, moving:false,
+            owner: robotBallIdx.includes(idx) ? "robot" : "player"
+          });
+        }
+      }
+    }
+
+    function drawTable() {
+      ctx.save();
+      ctx.fillStyle = "#23263a";
+      ctx.shadowColor = "#00ffd0";
+      ctx.shadowBlur = 18;
+      ctx.fillRect(table.x, table.y, table.w, table.h);
+      ctx.restore();
+      // Draw pockets
+      let pockets = [
+        [table.x, table.y],
+        [table.x+table.w/2, table.y-8],
+        [table.x+table.w, table.y],
+        [table.x, table.y+table.h],
+        [table.x+table.w/2, table.y+table.h+8],
+        [table.x+table.w, table.y+table.h]
+      ];
+      pockets.forEach(([px,py])=>{
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(px, py, table.pocketR, 0, Math.PI*2);
+        ctx.fillStyle = "#181c2b";
+        ctx.shadowColor = "#00ffd0";
+        ctx.shadowBlur = 12;
+        ctx.fill();
+        ctx.restore();
+      });
+    }
+
+    function drawBalls() {
+      // Cue ball
+      ctx.save();
+      ctx.shadowColor = "#fff";
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(cueBall.x, cueBall.y, cueBall.r, 0, Math.PI*2);
+      ctx.fillStyle = cueBall.color;
+      ctx.fill();
+      ctx.restore();
+      ctx.save();
+      ctx.strokeStyle = "#00ffd0";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cueBall.x, cueBall.y, cueBall.r, 0, Math.PI*2);
+      ctx.stroke();
+      ctx.restore();
+      // 8 balls
+      balls.forEach(ball=>{
+        ctx.save();
+        ctx.shadowColor = ball.color;
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI*2);
+        ctx.fillStyle = ball.color;
+        ctx.fill();
+        ctx.restore();
+        ctx.save();
+        ctx.strokeStyle = "#fff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI*2);
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
+
+    function drawAim() {
+      if(turn==="player" && !cueBall.moving && !balls.some(b=>b.moving) && dragging && dragStart && dragEnd) {
+        ctx.save();
+        ctx.strokeStyle = "#ffe600";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(cueBall.x, cueBall.y);
+        ctx.lineTo(dragEnd.x, dragEnd.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    function drawAll() {
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      drawTable();
+      drawBalls();
+      drawAim();
+      scoreBoard.textContent = `Your Balls: ${playerBalls} | Robot Balls: ${robotBalls}`;
+      turnBoard.textContent = turn==="player" ? "Your Turn" : "Robot Turn";
+    }
+
+    function updateBallsPhysics() {
+      // Move cue ball
+      moveBall(cueBall);
+      // Move other balls
+      balls.forEach(moveBall);
+      // Ball-ball collision
+      let allBalls = [cueBall,...balls];
+      for(let i=0;i<allBalls.length;i++) {
+        for(let j=i+1;j<allBalls.length;j++) {
+          collideBalls(allBalls[i],allBalls[j]);
+        }
+      }
+      // Ball-table collision
+      allBalls.forEach(ball=>{
+        // Table bounds
+        if(ball.x-ball.r<table.x) {
+          ball.x = table.x+ball.r;
+          ball.vx *= -0.8;
+        }
+        if(ball.x+ball.r>table.x+table.w) {
+          ball.x = table.x+table.w-ball.r;
+          ball.vx *= -0.8;
+        }
+        if(ball.y-ball.r<table.y) {
+          ball.y = table.y+ball.r;
+          ball.vy *= -0.8;
+        }
+        if(ball.y+ball.r>table.y+table.h) {
+          ball.y = table.y+table.h-ball.r;
+          ball.vy *= -0.8;
+        }
+      });
+      // Pockets
+      let pockets = [
+        [table.x, table.y],
+        [table.x+table.w/2, table.y-8],
+        [table.x+table.w, table.y],
+        [table.x, table.y+table.h],
+        [table.x+table.w/2, table.y+table.h+8],
+        [table.x+table.w, table.y+table.h]
+      ];
+      // Cue ball pocket
+      pockets.forEach(([px,py])=>{
+        let dx = cueBall.x-px, dy = cueBall.y-py;
+        if(Math.sqrt(dx*dx+dy*dy)<table.pocketR) {
+          cueBall.x = table.x+table.w/4;
+          cueBall.y = table.y+table.h/2;
+          cueBall.vx = cueBall.vy = 0;
+        }
+      });
+      // Balls pocket
+      for(let i=balls.length-1;i>=0;i--) {
+        let ball = balls[i];
+        pockets.forEach(([px,py])=>{
+          let dx = ball.x-px, dy = ball.y-py;
+          if(Math.sqrt(dx*dx+dy*dy)<table.pocketR) {
+            if(ball.owner==="player") playerBalls++;
+            else robotBalls++;
+            balls.splice(i,1);
+          }
+        });
+      }
+    }
+
+    function moveBall(ball) {
+      ball.x += ball.vx;
+      ball.y += ball.vy;
+      ball.vx *= 0.98;
+      ball.vy *= 0.98;
+      if(Math.abs(ball.vx)<0.05) ball.vx=0;
+      if(Math.abs(ball.vy)<0.05) ball.vy=0;
+      ball.moving = Math.abs(ball.vx)>0.01 || Math.abs(ball.vy)>0.01;
+    }
+
+    function collideBalls(b1,b2) {
+      let dx = b2.x-b1.x, dy = b2.y-b1.y;
+      let dist = Math.sqrt(dx*dx+dy*dy);
+      if(dist<b1.r+b2.r) {
+        let angle = Math.atan2(dy,dx);
+        let totalMass = 2;
+        let v1 = Math.cos(angle)*b1.vx + Math.sin(angle)*b1.vy;
+        let v2 = Math.cos(angle)*b2.vx + Math.sin(angle)*b2.vy;
+        let swap = v1;
+        v1 = v2;
+        v2 = swap;
+        b1.vx = Math.cos(angle)*v1;
+        b1.vy = Math.sin(angle)*v1;
+        b2.vx = Math.cos(angle)*v2;
+        b2.vy = Math.sin(angle)*v2;
+        // Separate balls
+        let overlap = b1.r+b2.r-dist;
+        b1.x -= Math.cos(angle)*overlap/2;
+        b1.y -= Math.sin(angle)*overlap/2;
+        b2.x += Math.cos(angle)*overlap/2;
+        b2.y += Math.sin(angle)*overlap/2;
+      }
+    }
+
+    function allBallsStopped() {
+      return !cueBall.moving && !balls.some(b=>b.moving);
+    }
+
+    function robotTurn() {
+      robotThinking = true;
+      turnBoard.textContent = "Robot Thinking...";
+      setTimeout(()=>{
+        // Find robot's nearest ball
+        let robotBallsArr = balls.filter(b=>b.owner==="robot");
+        if(robotBallsArr.length===0) {
+          turn = "player";
+          robotThinking = false;
+          return;
+        }
+        let target = robotBallsArr[0];
+        // Aim from cue ball to target
+        let dx = target.x-cueBall.x, dy = target.y-cueBall.y;
+        let dist = Math.sqrt(dx*dx+dy*dy);
+        let power = Math.min(18,dist/8);
+        let angle = Math.atan2(dy,dx);
+        cueBall.vx = Math.cos(angle)*power;
+        cueBall.vy = Math.sin(angle)*power;
+        cueBall.moving = true;
+        turn = "player";
+        robotThinking = false;
+      }, 1200);
+    }
+
+    function gameLoop() {
+      updateBallsPhysics();
+      drawAll();
+      // Win/Lose
+      if(playerBalls>=4) {
+        msg.textContent = "You Win! Press R to play again.";
+      } else if(robotBalls>=4) {
+        msg.textContent = "Robot Wins! Press R to play again.";
+      } else {
+        msg.textContent = "";
+      }
+      // Turns
+      if(allBallsStopped() && !robotThinking) {
+        if(turn==="robot") robotTurn();
+      }
+      requestAnimationFrame(gameLoop);
+    }
+
+    // Mouse controls for aiming and shooting
+    canvas.addEventListener('mousedown', e => {
+      if(turn!=="player" || cueBall.moving || balls.some(b=>b.moving)) return;
+      let rect = canvas.getBoundingClientRect();
+      let mx = e.clientX - rect.left;
+      let my = e.clientY - rect.top;
+      let dist = Math.sqrt((mx-cueBall.x)**2 + (my-cueBall.y)**2);
+      // Make aiming area bigger for player
+      if(dist < cueBall.r+40) {
+        dragging = true;
+        dragStart = {x: mx, y: my};
+        dragEnd = {x: mx, y: my};
+      }
+    });
+    canvas.addEventListener('mousemove', e => {
+      if(!dragging) return;
+      let rect = canvas.getBoundingClientRect();
+      let mx = e.clientX - rect.left;
+      let my = e.clientY - rect.top;
+      dragEnd = {x: mx, y: my};
+    });
+    canvas.addEventListener('mouseup', e => {
+      if(!dragging) return;
+      dragging = false;
+      let dx = dragEnd.x-cueBall.x;
+      let dy = dragEnd.y-cueBall.y;
+      let power = Math.min(Math.sqrt(dx*dx+dy*dy)/6, 18);
+      if(power>2) {
+        let angle = Math.atan2(dy,dx);
+        cueBall.vx = Math.cos(angle)*power;
+        cueBall.vy = Math.sin(angle)*power;
+        cueBall.moving = true;
+        turn = "robot";
+      }
+      dragStart = null;
+      dragEnd = null;
+    });
+    canvas.addEventListener('mouseleave', () => {
+      dragging = false;
+      dragStart = null;
+      dragEnd = null;
+    });
+
+    document.addEventListener('keydown', e => {
+      if(e.key==="r"||e.key==="R") {
+        playerBalls = 0;
+        robotBalls = 0;
+        turn = "player";
+        setupBalls();
+        cueBall.x = table.x+table.w/4;
+        cueBall.y = table.y+table.h/2;
+        cueBall.vx = cueBall.vy = 0;
+        cueBall.moving = false;
+        msg.textContent = "";
+      }
+    });
+
+    document.getElementById('mainMenuBtn').onclick = function() {
+      window.location.href = '../index.html';
+    };
+
+    setupBalls();
+    gameLoop();
+  </script>
+</body>
+</html>

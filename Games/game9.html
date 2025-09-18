@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Neon Maze 100</title>
+  <style>
+    body {
+      background: radial-gradient(ellipse at top, #23263a 0%, #181c2b 100%);
+      color: #fff;
+      font-family: Orbitron, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      height: 100vh;
+      justify-content: center;
+    }
+    #levelBoard {
+      margin-bottom: 6px;
+      font-size: 18px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      text-shadow: 0 2px 8px #00ffd0;
+    }
+    #scoreBoard {
+      margin-bottom: 10px;
+      font-size: 20px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      text-shadow: 0 2px 8px #00ffd0;
+    }
+    canvas {
+      background: linear-gradient(180deg, #23263a 60%, #181c2b 100%);
+      border: 2px solid #00ffd0;
+      border-radius: 12px;
+      display: block;
+      box-shadow: 0 8px 32px #00ffd055;
+    }
+    #mainMenuBtn {
+      margin-top: 16px;
+      font-size: 18px;
+      padding: 6px 18px;
+      border-radius: 8px;
+      border: none;
+      background: #00ffd0;
+      color: #23263a;
+      font-family: Orbitron, Arial, sans-serif;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 2px 8px #00ffd055;
+    }
+    #controls {
+      margin-top: 10px;
+      color: #ffe600;
+      font-size: 15px;
+      text-align: center;
+      letter-spacing: 1px;
+    }
+  </style>
+  <link href="https://fonts.googleapis.com/css?family=Orbitron:700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="levelBoard">Level: 1</div>
+  <div id="scoreBoard">Score: 0</div>
+  <canvas id="mazeGame" width="400" height="400"></canvas>
+  <div id="controls">
+    Controls: Arrow Keys or WASD to move<br>
+    R to restart level, N for next level (after win)
+  </div>
+  <button id="mainMenuBtn">Main Menu</button>
+  <script>
+    // --- Neon Maze 100 ---
+    // Simple: Move to the exit. Each level is a random maze, gets harder.
+    // 0=empty, 1=wall, 2=start, 3=exit
+
+    const canvas = document.getElementById('mazeGame');
+    const ctx = canvas.getContext('2d');
+    let tileCount = 10;
+    const minTileCount = 10;
+    const maxTileCount = 16;
+    let tile = canvas.width / tileCount;
+
+    let level = 1;
+    let maxLevel = 100;
+    let map, player, exit, monsters;
+    let score = 0;
+    let win = false;
+    let gameOver = false;
+    let lives = 3; // Add lives
+
+    function generateMaze(levelNum) {
+      // Increase map size every 5 levels, up to maxTileCount
+      tileCount = Math.min(minTileCount + Math.floor(levelNum / 5), maxTileCount);
+      tile = canvas.width / tileCount;
+      let maze = [];
+      for (let y = 0; y < tileCount; y++) {
+        maze[y] = [];
+        for (let x = 0; x < tileCount; x++) {
+          if (y === 0 || y === tileCount-1 || x === 0 || x === tileCount-1) {
+            maze[y][x] = 1; // border wall
+          } else {
+            maze[y][x] = (Math.random() < Math.min(0.18 + levelNum*0.008, 0.38)) ? 1 : 0;
+          }
+        }
+      }
+      // Place start and exit
+      maze[1][1] = 2;
+      maze[tileCount-2][tileCount-2] = 3;
+      return maze;
+    }
+
+    function isSolvable(maze, start, end) {
+      let visited = Array.from({length: tileCount}, () => Array(tileCount).fill(false));
+      let queue = [start];
+      visited[start.y][start.x] = true;
+      const dirs = [
+        {dx:1,dy:0},{dx:-1,dy:0},{dx:0,dy:1},{dx:0,dy:-1}
+      ];
+      while (queue.length) {
+        let {x, y} = queue.shift();
+        if (x === end.x && y === end.y) return true;
+        for (let d of dirs) {
+          let nx = x + d.dx, ny = y + d.dy;
+          if (
+            nx >= 0 && nx < tileCount &&
+            ny >= 0 && ny < tileCount &&
+            !visited[ny][nx] &&
+            maze[ny][nx] !== 1
+          ) {
+            visited[ny][nx] = true;
+            queue.push({x: nx, y: ny});
+          }
+        }
+      }
+      return false;
+    }
+
+    function placeMonsters() {
+      // More monsters as level increases, never on player or exit or spawn
+      let count = Math.min(2 + Math.floor(level/2), 6 + Math.floor(level/5));
+      let arr = [];
+      let patterns = [
+        // Horizontal
+        [{dx:1,dy:0},{dx:-1,dy:0}],
+        // Vertical
+        [{dx:0,dy:1},{dx:0,dy:-1}],
+        // L-shape (right, down, left)
+        [{dx:1,dy:0},{dx:0,dy:1},{dx:-1,dy:0}],
+        // L-shape (down, right, up)
+        [{dx:0,dy:1},{dx:1,dy:0},{dx:0,dy:-1}]
+      ];
+      let tries = 0;
+      while (arr.length < count && tries < 400) {
+        let mx = 2 + Math.floor(Math.random() * (tileCount-4));
+        let my = 2 + Math.floor(Math.random() * (tileCount-4));
+        if (
+          map[my][mx] !== 1 &&
+          !(mx === 1 && my === 1) && // not spawn
+          !(mx === tileCount-2 && my === tileCount-2) &&
+          !arr.some(m => m.x === mx && m.y === my)
+        ) {
+          // Don't allow monster to block the only path to exit
+          let tempMap = map.map(row => row.slice());
+          tempMap[my][mx] = 1;
+          if (isSolvable(tempMap, {x:1,y:1}, {x:tileCount-2,y:tileCount-2})) {
+            let pattern = patterns[Math.floor(Math.random()*patterns.length)];
+            arr.push({
+              x: mx,
+              y: my,
+              dirIndex: 0,
+              pattern: pattern,
+              wait: 0
+            });
+          }
+        }
+        tries++;
+      }
+      return arr;
+    }
+
+    function resetLevel() {
+      do {
+        map = generateMaze(level);
+        player = {x: 1, y: 1};
+        exit = {x: tileCount-2, y: tileCount-2};
+      } while (!isSolvable(map, player, exit));
+      monsters = placeMonsters();
+      win = false;
+      gameOver = false;
+      drawUI();
+    }
+
+    function drawMap() {
+      for (let y = 0; y < tileCount; y++) {
+        for (let x = 0; x < tileCount; x++) {
+          let v = map[y][x];
+          if (v === 1) {
+            ctx.save();
+            ctx.shadowColor = "#00ffd0";
+            ctx.shadowBlur = 8;
+            ctx.fillStyle = "#23263a";
+            ctx.fillRect(x*tile, y*tile, tile, tile);
+            ctx.strokeStyle = "#00ffd0";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x*tile, y*tile, tile, tile);
+            ctx.restore();
+          }
+          if (v === 3) {
+            ctx.save();
+            ctx.shadowColor = "#ffe600";
+            ctx.shadowBlur = 12;
+            ctx.fillStyle = "#ffe600";
+            ctx.beginPath();
+            ctx.arc(x*tile+tile/2, y*tile+tile/2, tile/2-4, 0, Math.PI*2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+      }
+    }
+
+    function drawPlayer() {
+      ctx.save();
+      ctx.shadowColor = "#00ffd0";
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = "#00ffd0";
+      ctx.beginPath();
+      ctx.arc(player.x*tile+tile/2, player.y*tile+tile/2, tile/2-6, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+      ctx.save();
+      ctx.fillStyle = "#fff";
+      ctx.beginPath();
+      ctx.arc(player.x*tile+tile/2, player.y*tile+tile/2, 8, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawMonsters() {
+      monsters.forEach(m => {
+        ctx.save();
+        ctx.shadowColor = "#ff0044";
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = "#ff0044";
+        ctx.beginPath();
+        ctx.arc(m.x*tile+tile/2, m.y*tile+tile/2, tile/2-8, 0, Math.PI*2);
+        ctx.fill();
+        ctx.restore();
+      });
+    }
+
+    function drawWin() {
+      ctx.save();
+      ctx.fillStyle = "#00ffd0";
+      ctx.font = "bold 32px Orbitron, Arial";
+      ctx.textAlign = "center";
+      ctx.shadowColor = "#00ffd0";
+      ctx.shadowBlur = 16;
+      ctx.fillText("LEVEL COMPLETE!", canvas.width/2, canvas.height/2-10);
+      ctx.font = "bold 18px Orbitron, Arial";
+      ctx.fillStyle = "#fff";
+      ctx.shadowBlur = 0;
+      ctx.fillText("Press N for next level", canvas.width/2, canvas.height/2 + 28);
+      ctx.textAlign = "left";
+      ctx.restore();
+    }
+
+    function drawGameOver() {
+      ctx.save();
+      ctx.fillStyle = "#ff00c8";
+      ctx.font = "bold 32px Orbitron, Arial";
+      ctx.textAlign = "center";
+      ctx.shadowColor = "#ff00c8";
+      ctx.shadowBlur = 16;
+      ctx.fillText("GAME OVER", canvas.width/2, canvas.height/2-10);
+      ctx.font = "bold 18px Orbitron, Arial";
+      ctx.fillStyle = "#fff";
+      ctx.shadowBlur = 0;
+      ctx.fillText("Press R to Restart Game", canvas.width/2, canvas.height/2 + 28);
+      ctx.textAlign = "left";
+      ctx.restore();
+    }
+
+    function drawUI() {
+      document.getElementById('scoreBoard').textContent = "Score: " + score + " | Lives: " + lives;
+      document.getElementById('levelBoard').textContent = "Level: " + level;
+    }
+
+    function updateMonsters() {
+      // Monsters move in a pattern (horizontal, vertical, or L-shape), 1 step every 18 frames
+      monsters.forEach(m => {
+        if (m.wait > 0) {
+          m.wait--;
+          return;
+        }
+        let d = m.pattern[m.dirIndex];
+        let nx = m.x + d.dx, ny = m.y + d.dy;
+        if (
+          nx >= 0 && nx < tileCount &&
+          ny >= 0 && ny < tileCount &&
+          map[ny][nx] !== 1 &&
+          !(nx === tileCount-2 && ny === tileCount-2) &&
+          !(nx === 1 && ny === 1) && // can't move onto spawn
+          !monsters.some(other => other !== m && other.x === nx && other.y === ny)
+        ) {
+          m.x = nx;
+          m.y = ny;
+        } else {
+          // Next direction in pattern if blocked or would move onto spawn
+          m.dirIndex = (m.dirIndex + 1) % m.pattern.length;
+        }
+        m.wait = 18;
+      });
+    }
+
+    function update() {
+      if (win || gameOver) return;
+      // Win if at exit
+      if (player.x === exit.x && player.y === exit.y) {
+        win = true;
+        score += 10 + level;
+      }
+      // Monster collision
+      monsters.forEach(m => {
+        if (player.x === m.x && player.y === m.y) {
+          lives--;
+          if (lives > 0) {
+            // Restart level, keep score and lives
+            resetLevel();
+          } else {
+            gameOver = true;
+          }
+        }
+      });
+      updateMonsters();
+    }
+
+    function gameLoop() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawMap();
+      drawPlayer();
+      drawMonsters();
+      drawUI();
+      if (win) {
+        drawWin();
+        return;
+      }
+      if (gameOver) {
+        drawGameOver();
+        return;
+      }
+      update();
+      requestAnimationFrame(gameLoop);
+    }
+
+    document.addEventListener('keydown', e => {
+      if (win && (e.key === 'n' || e.key === 'N')) {
+        if (level < maxLevel) {
+          level++;
+          resetLevel();
+          gameLoop();
+        }
+      }
+      if (gameOver && (e.key === 'r' || e.key === 'R')) {
+        level = 1;
+        score = 0;
+        lives = 3;
+        resetLevel();
+        gameLoop();
+      }
+      if (win || gameOver) return;
+      let dx = 0, dy = 0;
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') dx = -1;
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') dx = 1;
+      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') dy = -1;
+      if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') dy = 1;
+      if (dx !== 0 || dy !== 0) {
+        let nx = player.x + dx;
+        let ny = player.y + dy;
+        if (
+          nx >= 0 && nx < tileCount &&
+          ny >= 0 && ny < tileCount &&
+          map[ny][nx] !== 1 &&
+          !monsters.some(m => m.x === nx && m.y === ny)
+        ) {
+          player.x = nx;
+          player.y = ny;
+        }
+      }
+    });
+
+    // Start
+    resetLevel();
+    gameLoop();
+
+    document.getElementById('mainMenuBtn').onclick = function() {
+      window.location.href = '../index.html';
+    };
+  </script>
+</body>
+</html>

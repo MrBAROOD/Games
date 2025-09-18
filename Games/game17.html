@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Neon Emoji Dodge!</title>
+  <style>
+    body {
+      background: radial-gradient(ellipse at top, #23263a 0%, #181c2b 100%);
+      color: #fff;
+      font-family: Orbitron, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      height: 100vh;
+      justify-content: center;
+    }
+    #gamePanel {
+      background: linear-gradient(180deg, #23263a 60%, #181c2b 100%);
+      border: 2px solid #00ffd0;
+      border-radius: 16px;
+      box-shadow: 0 8px 32px #00ffd055;
+      padding: 24px 24px 18px 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 640px;
+      margin-bottom: 12px;
+    }
+    #levelBoard, #scoreBoard, #livesBoard {
+      margin-bottom: 10px;
+      font-size: 18px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      text-shadow: 0 2px 8px #00ffd0;
+    }
+    #controls {
+      margin-top: 10px;
+      color: #ffe600;
+      font-size: 15px;
+      text-align: center;
+      letter-spacing: 1px;
+    }
+    canvas {
+      background: linear-gradient(180deg, #23263a 60%, #181c2b 100%);
+      border: 2px solid #00ffd0;
+      border-radius: 12px;
+      display: block;
+      box-shadow: 0 8px 32px #00ffd055;
+      margin-bottom: 10px;
+    }
+    #mainMenuBtn {
+      margin-top: 16px;
+      font-size: 18px;
+      padding: 6px 18px;
+      border-radius: 8px;
+      border: none;
+      background: #00ffd0;
+      color: #23263a;
+      font-family: Orbitron, Arial, sans-serif;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 2px 8px #00ffd055;
+    }
+    #msg {
+      margin-top: 10px;
+      font-size: 16px;
+      color: #ff00c8;
+      text-align: center;
+      min-height: 24px;
+    }
+    #goalBoard {
+      margin-bottom: 10px;
+      font-size: 16px;
+      color: #ffe600;
+      text-align: center;
+    }
+    #countdown {
+      position: absolute;
+      left: 0; right: 0;
+      top: 0; bottom: 0;
+      margin: auto;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 10;
+      font-size: 120px;
+      font-family: Orbitron, Arial, sans-serif;
+      color: #00ffd0;
+      text-shadow: 0 0 32px #00ffd0, 0 0 8px #ffe600;
+      transition: opacity 0.3s;
+    }
+    #countdown.hide {
+      opacity: 0;
+      pointer-events: none;
+    }
+    #lostLife {
+      position: absolute;
+      left: 0; right: 0;
+      top: 120px;
+      margin: auto;
+      width: 100vw;
+      text-align: center;
+      font-size: 64px;
+      font-family: Orbitron, Arial, sans-serif;
+      color: #ff00c8;
+      text-shadow: 0 0 32px #ff00c8, 0 0 8px #ffe600;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 11;
+      transition: opacity 0.6s;
+    }
+  </style>
+  <link href="https://fonts.googleapis.com/css?family=Orbitron:700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="gamePanel">
+    <div id="levelBoard">Level: 1</div>
+    <div id="scoreBoard">Score: 0</div>
+    <div id="livesBoard">Lives: 3</div>
+    <div id="goalBoard">Goal: Dodge all flying emojis and survive!</div>
+    <canvas id="dodgeCanvas" width="1600" height="900"></canvas>
+    <div id="controls">
+      Controls:<br>
+      Arrow Keys / WASD = Move<br>
+      Survive until timer ends to win the level<br>
+      R = Restart Level<br>
+      N = Next Level (after win)
+    </div>
+    <div id="msg"></div>
+    <button id="mainMenuBtn">Main Menu</button>
+  </div>
+  <div id="countdown"></div>
+  <div id="lostLife" class="hide"></div>
+  <script>
+    // Neon Emoji Dodge! - Dodge flying emojis, survive the chaos!
+
+    const canvas = document.getElementById('dodgeCanvas');
+    const ctx = canvas.getContext('2d');
+    const msg = document.getElementById('msg');
+    const scoreBoard = document.getElementById('scoreBoard');
+    const levelBoard = document.getElementById('levelBoard');
+    const livesBoard = document.getElementById('livesBoard');
+    const goalBoard = document.getElementById('goalBoard');
+    const countdownDiv = document.getElementById('countdown');
+    const lostLifeDiv = document.getElementById('lostLife');
+
+    let emojiList = [
+      "🍆", "🍑", "😂", "😜", "🥚", "🍕", "🍔", "🍟", "🥦", "🥕", "🍌", "🍉", "🍩", "🥨", "🦆", "🐔", "🐸", "🦄", "💩", "👻", "🤡", "🧀", "😎", "🤖"
+    ];
+
+    let level = 1, maxLevel = 30, score = 0, lives = 3;
+    let player = {x: canvas.width/2, y: canvas.height-80, r: 22, speed: 8};
+    let emojis = [];
+    let win = false;
+    let gameOver = false;
+    let timer = 0, levelTime = 15;
+    let keys = {};
+    let countdown = 3;
+    let countdownActive = true;
+    let emojisActive = false;
+    let lostLifeMsg = "";
+    let lostLifeTimer = 0;
+    let recentlyHit = false;
+
+    function showCountdown() {
+      countdownDiv.textContent = countdown > 0 ? countdown : "GO!";
+      countdownDiv.classList.remove("hide");
+    }
+
+    function hideCountdown() {
+      countdownDiv.classList.add("hide");
+    }
+
+    function startCountdown() {
+      countdown = 3;
+      countdownActive = true;
+      emojisActive = false;
+      showCountdown();
+      let interval = setInterval(() => {
+        countdown--;
+        if (countdown > 0) {
+          showCountdown();
+        } else if (countdown === 0) {
+          showCountdown();
+        } else {
+          hideCountdown();
+          countdownActive = false;
+          emojisActive = true;
+          clearInterval(interval);
+        }
+      }, 1000);
+    }
+
+    function resetLevel() {
+      if (level === 0) {
+        player.x = canvas.width/2;
+        player.y = canvas.height-80;
+        player.r = 22;
+        player.speed = 8;
+        emojis = [];
+        win = false;
+        gameOver = true;
+        timer = 0;
+        msg.textContent = "Game Over! Press R to restart.";
+        livesBoard.textContent = "Lives: 0";
+        drawUI();
+        hideCountdown();
+        emojisActive = false; // <-- fix: stop emoji movement
+        countdownActive = false; // <-- fix: stop timer
+        return;
+      }
+      player.x = canvas.width/2;
+      player.y = canvas.height-80;
+      player.r = 22;
+      player.speed = 8 + level * 0.5;
+      emojis = [];
+      win = false;
+      gameOver = false;
+      timer = 0;
+      msg.textContent = "";
+      livesBoard.textContent = "Lives: " + lives;
+      emojisActive = false; // <-- reset emoji movement
+      countdownActive = true; // <-- reset timer
+      // Spawn emojis flying from all directions
+      let emojiCount = Math.min(12 + level*2, 60);
+      for (let i = 0; i < emojiCount; i++) {
+        let side = Math.floor(Math.random()*4);
+        let emoji = emojiList[Math.floor(Math.random()*emojiList.length)];
+        let ex, ey, vx, vy;
+        let emojiSize = 16 + Math.random()*18;
+        if (side === 0) { // top
+          ex = Math.random()*canvas.width;
+          ey = -emojiSize;
+          vx = (Math.random()-0.5)*4;
+          vy = 2 + Math.random()*3 + level*0.2;
+        } else if (side === 1) { // bottom
+          ex = Math.random()*canvas.width;
+          ey = canvas.height+emojiSize;
+          vx = (Math.random()-0.5)*4;
+          vy = -(2 + Math.random()*3 + level*0.2);
+        } else if (side === 2) { // left
+          ex = -emojiSize;
+          ey = Math.random()*canvas.height;
+          vx = 2 + Math.random()*3 + level*0.2;
+          vy = (Math.random()-0.5)*4;
+        } else { // right
+          ex = canvas.width+emojiSize;
+          ey = Math.random()*canvas.height;
+          vx = -(2 + Math.random()*3 + level*0.2);
+          vy = (Math.random()-0.5)*4;
+        }
+        emojis.push({
+          emoji,
+          x: ex,
+          y: ey,
+          r: emojiSize,
+          vx,
+          vy,
+          rot: Math.random()*Math.PI*2,
+          vrot: (Math.random()-0.5)*0.07
+        });
+      }
+      drawUI();
+      startCountdown();
+    }
+
+    function drawUI() {
+      levelBoard.textContent = "Level: " + level;
+      scoreBoard.textContent = "Score: " + score;
+      livesBoard.textContent = "Lives: " + lives;
+      goalBoard.textContent = "Goal: Dodge all flying emojis and survive!";
+    }
+
+    function drawPlayer() {
+      ctx.save();
+      ctx.shadowColor = "#00ffd0";
+      ctx.shadowBlur = 18;
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, player.r, 0, Math.PI*2);
+      ctx.fillStyle = "#ffe600";
+      ctx.fill();
+      ctx.restore();
+      ctx.save();
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, player.r, 0, Math.PI*2);
+      ctx.stroke();
+      ctx.restore();
+      ctx.save();
+      ctx.font = "14px Orbitron, Arial";
+      ctx.fillStyle = "#23263a";
+      ctx.textAlign = "center";
+      ctx.fillText("YOU", player.x, player.y+5);
+      ctx.restore();
+    }
+
+    function drawEmojis() {
+      emojis.forEach(e => {
+        ctx.save();
+        ctx.translate(e.x, e.y);
+        ctx.rotate(e.rot);
+        ctx.font = `${Math.floor(e.r*1.5)}px serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.shadowColor = "#ff00c8";
+        ctx.shadowBlur = 16;
+        ctx.fillText(e.emoji, 0, 0);
+        ctx.restore();
+      });
+    }
+
+    function drawWin() {
+      ctx.save();
+      ctx.fillStyle = "#00ffd0";
+      ctx.font = "bold 38px Orbitron, Arial";
+      ctx.textAlign = "center";
+      ctx.shadowColor = "#00ffd0";
+      ctx.shadowBlur = 16;
+      ctx.fillText("LEVEL COMPLETE!", canvas.width/2, canvas.height/2-10);
+      ctx.font = "bold 22px Orbitron, Arial";
+      ctx.fillStyle = "#fff";
+      ctx.shadowBlur = 0;
+      ctx.fillText("Press N for next level", canvas.width/2, canvas.height/2 + 38);
+      ctx.textAlign = "left";
+      ctx.restore();
+    }
+
+    function drawGameOver() {
+      ctx.save();
+      ctx.fillStyle = "#ff00c8";
+      ctx.font = "bold 38px Orbitron, Arial";
+      ctx.textAlign = "center";
+      ctx.shadowColor = "#ff00c8";
+      ctx.shadowBlur = 16;
+      ctx.fillText("GAME OVER!", canvas.width/2, canvas.height/2-10);
+      ctx.font = "bold 22px Orbitron, Arial";
+      ctx.fillStyle = "#fff";
+      ctx.shadowBlur = 0;
+      ctx.fillText("Press R to Restart", canvas.width/2, canvas.height/2 + 38);
+      ctx.textAlign = "left";
+      ctx.restore();
+    }
+
+    function drawAll() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawEmojis();
+      drawPlayer();
+      if (win) drawWin();
+      if (gameOver) drawGameOver();
+      drawUI();
+      // Timer bar
+      if (!win && !gameOver) {
+        ctx.save();
+        ctx.fillStyle = "#00ffd0";
+        ctx.fillRect(canvas.width/2-200, 20, 400*(1-timer/levelTime), 16);
+        ctx.strokeStyle = "#fff";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(canvas.width/2-200, 20, 400, 16);
+        ctx.restore();
+        ctx.save();
+        ctx.font = "18px Orbitron, Arial";
+        ctx.fillStyle = "#ffe600";
+        ctx.textAlign = "center";
+        ctx.fillText("Time Left: " + Math.max(0, (levelTime-timer)).toFixed(1) + "s", canvas.width/2, 54);
+        ctx.restore();
+      }
+    }
+
+    function updatePlayer() {
+      if (win || gameOver) return;
+      if (keys["ArrowLeft"] || keys["a"] || keys["A"]) player.x -= player.speed;
+      if (keys["ArrowRight"] || keys["d"] || keys["D"]) player.x += player.speed;
+      if (keys["ArrowUp"] || keys["w"] || keys["W"]) player.y -= player.speed;
+      if (keys["ArrowDown"] || keys["s"] || keys["S"]) player.y += player.speed;
+      // Boundaries
+      player.x = Math.max(player.r, Math.min(canvas.width-player.r, player.x));
+      player.y = Math.max(player.r, Math.min(canvas.height-player.r, player.y));
+    }
+
+    function updateEmojis() {
+      if (!emojisActive) return;
+      emojis.forEach(e => {
+        e.x += e.vx;
+        e.y += e.vy;
+        e.rot += e.vrot;
+        // Bounce off walls
+        if (e.x - e.r < 0) {
+          e.x = e.r;
+          e.vx *= -1;
+        }
+        if (e.x + e.r > canvas.width) {
+          e.x = canvas.width - e.r;
+          e.vx *= -1;
+        }
+        if (e.y - e.r < 0) {
+          e.y = e.r;
+          e.vy *= -1;
+        }
+        if (e.y + e.r > canvas.height) {
+          e.y = canvas.height - e.r;
+          e.vy *= -1;
+        }
+      });
+    }
+
+    function showLostLife(emoji) {
+      lostLifeDiv.textContent = `Ouch! Hit by ${emoji}`;
+      lostLifeDiv.classList.remove("hide");
+      lostLifeDiv.style.opacity = "1";
+      setTimeout(() => {
+        lostLifeDiv.style.opacity = "0";
+        setTimeout(() => {
+          lostLifeDiv.classList.add("hide");
+          lostLifeDiv.textContent = "";
+        }, 600);
+      }, 1200);
+    }
+
+    function checkCollisions() {
+      if (win || gameOver || !emojisActive || recentlyHit) return;
+      emojis.forEach(e => {
+        let dx = player.x - e.x;
+        let dy = player.y - e.y;
+        let dist = Math.sqrt(dx*dx + dy*dy);
+        if (dist < player.r + e.r) {
+          recentlyHit = true; // Prevent multiple hits in one overlap
+          if (lives > 1) {
+            lives--;
+            showLostLife(e.emoji);
+            msg.textContent = "";
+            livesBoard.textContent = "Lives: " + lives;
+            setTimeout(() => {
+              recentlyHit = false;
+              resetLevel(); // Restart level after lost life message fades
+            }, 1300);
+          } else if (lives === 1) {
+            lives = 0;
+            showLostLife(e.emoji);
+            msg.textContent = "";
+            livesBoard.textContent = "Lives: 0";
+            setTimeout(() => {
+              recentlyHit = false;
+              level = 0;
+              resetLevel();
+            }, 1300);
+          }
+        }
+      });
+    }
+
+    function checkWin() {
+      if (timer >= levelTime && !win && !gameOver) {
+        win = true;
+        score += 100 + level*10;
+        msg.textContent = "Level Complete!";
+      }
+    }
+
+    function gameLoop() {
+      if (!win && !gameOver) {
+        updatePlayer();
+        updateEmojis();
+        checkCollisions();
+        if (!countdownActive && emojisActive) {
+          timer += 1/60;
+          checkWin();
+        }
+      }
+      drawAll();
+      requestAnimationFrame(gameLoop);
+    }
+
+    // Keyboard controls
+    document.addEventListener('keydown', e => {
+      keys[e.key] = true;
+      if (gameOver && (e.key === 'r' || e.key === 'R')) {
+        level = 1;
+        score = 0;
+        lives = 3;
+        resetLevel();
+      }
+      if (win && (e.key === 'n' || e.key === 'N')) {
+        if (level < maxLevel) {
+          level++;
+          resetLevel();
+        }
+      }
+    });
+    document.addEventListener('keyup', e => {
+      keys[e.key] = false;
+    });
+
+    document.getElementById('mainMenuBtn').onclick = function() {
+      window.location.href = '../index.html';
+    };
+
+    resetLevel();
+    gameLoop();
+  </script>
+</body>
+</html>

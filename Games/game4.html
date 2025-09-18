@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Astro Collector</title>
+  <style>
+    body {
+      background: radial-gradient(ellipse at top, #23263a 0%, #181c2b 100%);
+      color: #fff;
+      font-family: Orbitron, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      height: 100vh;
+      justify-content: center;
+    }
+    #scoreBoard {
+      margin-bottom: 10px;
+      font-size: 20px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      text-shadow: 0 2px 8px #00ffd0;
+    }
+    canvas {
+      background: linear-gradient(180deg, #23263a 60%, #181c2b 100%);
+      border: 2px solid #00ffd0;
+      border-radius: 12px;
+      display: block;
+      box-shadow: 0 8px 32px #00ffd055;
+    }
+    #mainMenuBtn {
+      margin-top: 16px;
+      font-size: 18px;
+      padding: 6px 18px;
+      border-radius: 8px;
+      border: none;
+      background: #00ffd0;
+      color: #23263a;
+      font-family: Orbitron, Arial, sans-serif;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 2px 8px #00ffd055;
+    }
+  </style>
+  <link href="https://fonts.googleapis.com/css?family=Orbitron:700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="scoreBoard">Score: 0</div>
+  <canvas id="astroCollector" width="350" height="480"></canvas>
+  <button id="mainMenuBtn">Main Menu</button>
+  <script>
+    // --- Astro Collector ---
+    // Move your spaceship to collect green stars, avoid red asteroids!
+    const canvas = document.getElementById('astroCollector');
+    const ctx = canvas.getContext('2d');
+
+    let shipW = 38, shipH = 22;
+    let shipX = (canvas.width - shipW) / 2, shipY = canvas.height - 60;
+    let shipSpeed = 7;
+
+    let objects = [];
+    let objTimer = 0, objInterval = 48;
+    let score = 0, gameOver = false;
+    let left = false, right = false, aKey = false, dKey = false;
+
+    function resetShip() {
+      shipX = (canvas.width - shipW) / 2;
+      shipY = canvas.height - 60;
+    }
+
+    function spawnObject() {
+      let x = Math.random() * (canvas.width - 24);
+      let isStar = Math.random() < 0.7;
+      objects.push({
+        x, y: -24, w: 24, h: 24,
+        speed: 2.5 + Math.random() * (1 + score/40),
+        color: isStar ? "#00ff77" : "#ff0033",
+        isStar
+      });
+    }
+
+    function drawShip() {
+      ctx.save();
+      ctx.shadowColor = "#00ffd0";
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = "#00ffd0";
+      ctx.fillRect(shipX, shipY, shipW, shipH);
+      ctx.restore();
+      ctx.save();
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(shipX + shipW/2 - 6, shipY + 4, 12, 8);
+      ctx.restore();
+    }
+
+    function drawObjects() {
+      objects.forEach(o => {
+        ctx.save();
+        ctx.shadowColor = o.color;
+        ctx.shadowBlur = 8;
+        ctx.fillStyle = o.color;
+        if (o.isStar) {
+          // Draw star
+          ctx.beginPath();
+          for (let i = 0; i < 5; i++) {
+            ctx.lineTo(
+              o.x + o.w/2 + Math.cos((18 + i * 72) * Math.PI/180) * o.w/2,
+              o.y + o.h/2 - Math.sin((18 + i * 72) * Math.PI/180) * o.h/2
+            );
+            ctx.lineTo(
+              o.x + o.w/2 + Math.cos((54 + i * 72) * Math.PI/180) * o.w/4,
+              o.y + o.h/2 - Math.sin((54 + i * 72) * Math.PI/180) * o.h/4
+            );
+          }
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          // Draw asteroid
+          ctx.beginPath();
+          ctx.arc(o.x + o.w/2, o.y + o.h/2, o.w/2, 0, Math.PI*2);
+          ctx.fill();
+        }
+        ctx.restore();
+      });
+    }
+
+    function drawScore() {
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 18px Orbitron, Arial";
+      ctx.fillText("Score: " + score, 12, 28);
+      document.getElementById('scoreBoard').textContent = "Score: " + score;
+    }
+
+    function drawGameOver() {
+      ctx.save();
+      ctx.fillStyle = "#ff00c8";
+      ctx.font = "bold 32px Orbitron, Arial";
+      ctx.textAlign = "center";
+      ctx.shadowColor = "#ff00c8";
+      ctx.shadowBlur = 16;
+      ctx.fillText("GAME OVER", canvas.width/2, canvas.height/2-10);
+      ctx.font = "bold 18px Orbitron, Arial";
+      ctx.fillStyle = "#fff";
+      ctx.shadowBlur = 0;
+      ctx.fillText("Press R to Restart", canvas.width/2, canvas.height/2 + 30);
+      ctx.textAlign = "left";
+      ctx.restore();
+    }
+
+    function update() {
+      if ((left || aKey) && shipX > 0) shipX -= shipSpeed;
+      if ((right || dKey) && shipX < canvas.width - shipW) shipX += shipSpeed;
+
+      objTimer++;
+      if (objTimer > objInterval) {
+        spawnObject();
+        objTimer = 0;
+        if (objInterval > 18) objInterval -= 0.12;
+      }
+      objects.forEach(o => o.y += o.speed);
+
+      // Remove off-screen
+      objects = objects.filter(o => o.y < canvas.height + 40);
+
+      // Collision
+      objects.forEach(o => {
+        if (
+          o.y + o.h > shipY &&
+          o.y < shipY + shipH &&
+          o.x + o.w > shipX &&
+          o.x < shipX + shipW
+        ) {
+          if (o.isStar) {
+            score++;
+            o.y = canvas.height + 100;
+          } else {
+            gameOver = true;
+          }
+        }
+      });
+    }
+
+    function gameLoop() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawObjects();
+      drawShip();
+      drawScore();
+      if (gameOver) {
+        drawGameOver();
+        return;
+      }
+      update();
+      requestAnimationFrame(gameLoop);
+    }
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'ArrowLeft') left = true;
+      if (e.key === 'ArrowRight') right = true;
+      if (e.key === 'a' || e.key === 'A') aKey = true;
+      if (e.key === 'd' || e.key === 'D') dKey = true;
+      if (e.key === 'r' || e.key === 'R') {
+        if (gameOver) restartGame();
+      }
+    });
+    document.addEventListener('keyup', e => {
+      if (e.key === 'ArrowLeft') left = false;
+      if (e.key === 'ArrowRight') right = false;
+      if (e.key === 'a' || e.key === 'A') aKey = false;
+      if (e.key === 'd' || e.key === 'D') dKey = false;
+    });
+
+    function restartGame() {
+      score = 0;
+      gameOver = false;
+      objects = [];
+      objInterval = 48;
+      objTimer = 0;
+      resetShip();
+      gameLoop();
+    }
+
+    canvas.addEventListener('mousemove', e => {
+      let rect = canvas.getBoundingClientRect();
+      let mx = e.clientX - rect.left;
+      shipX = Math.max(0, Math.min(mx - shipW/2, canvas.width - shipW));
+    });
+    canvas.addEventListener('touchmove', e => {
+      let rect = canvas.getBoundingClientRect();
+      let tx = e.touches[0].clientX - rect.left;
+      shipX = Math.max(0, Math.min(tx - shipW/2, canvas.width - shipW));
+      e.preventDefault();
+    }, {passive:false});
+
+    resetShip();
+    gameLoop();
+
+    document.getElementById('mainMenuBtn').onclick = function() {
+      window.location.href = '../index.html';
+    };
+  </script>
+</body>
+</html>

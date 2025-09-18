@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Neon Dungeon: The Infinite Tower</title>
+  <style>
+    body {
+      background: radial-gradient(ellipse at top, #23263a 0%, #181c2b 100%);
+      color: #fff;
+      font-family: Orbitron, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      height: 100vh;
+      justify-content: center;
+    }
+    #gamePanel {
+      background: linear-gradient(180deg, #23263a 60%, #181c2b 100%);
+      border: 2px solid #00ffd0;
+      border-radius: 16px;
+      box-shadow: 0 8px 32px #00ffd055;
+      padding: 24px 24px 18px 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 520px;
+      margin-bottom: 12px;
+    }
+    #scoreBoard, #levelBoard, #livesBoard, #inventoryBoard {
+      margin-bottom: 10px;
+      font-size: 18px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      text-shadow: 0 2px 8px #00ffd0;
+    }
+    #controls {
+      margin-top: 10px;
+      color: #ffe600;
+      font-size: 15px;
+      text-align: center;
+      letter-spacing: 1px;
+    }
+    canvas {
+      background: linear-gradient(180deg, #23263a 60%, #181c2b 100%);
+      border: 2px solid #00ffd0;
+      border-radius: 12px;
+      display: block;
+      box-shadow: 0 8px 32px #00ffd055;
+      margin-bottom: 10px;
+    }
+    #mainMenuBtn {
+      margin-top: 16px;
+      font-size: 18px;
+      padding: 6px 18px;
+      border-radius: 8px;
+      border: none;
+      background: #00ffd0;
+      color: #23263a;
+      font-family: Orbitron, Arial, sans-serif;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 2px 8px #00ffd055;
+    }
+    #msg {
+      margin-top: 10px;
+      font-size: 16px;
+      color: #ff00c8;
+      text-align: center;
+      min-height: 24px;
+    }
+    #goalBoard {
+      margin-bottom: 10px;
+      font-size: 16px;
+      color: #ffe600;
+      text-align: center;
+    }
+    .item-icon {
+      width: 28px;
+      height: 28px;
+      display: inline-block;
+      vertical-align: middle;
+      margin-right: 6px;
+      border-radius: 6px;
+      border: 2px solid #fff;
+      box-shadow: 0 2px 8px #00ffd055;
+    }
+    .enemy {
+      filter: drop-shadow(0 0 8px #ff00c8);
+    }
+    .door {
+      filter: drop-shadow(0 0 8px #ffe600);
+    }
+    .trap {
+      filter: drop-shadow(0 0 8px #ff0000);
+    }
+    .key {
+      filter: drop-shadow(0 0 8px #00ffd0);
+    }
+    .potion {
+      filter: drop-shadow(0 0 8px #00ff00);
+    }
+    .coin {
+      filter: drop-shadow(0 0 8px #ffe600);
+    }
+    .switch {
+      filter: drop-shadow(0 0 8px #00ffd0);
+    }
+    .laser {
+      filter: drop-shadow(0 0 8px #ff00c8);
+    }
+    .block {
+      filter: drop-shadow(0 0 8px #00ffd0);
+    }
+    .teleport {
+      filter: drop-shadow(0 0 8px #00ffd0);
+    }
+    .star {
+      filter: drop-shadow(0 0 8px #ffe600);
+    }
+  </style>
+  <link href="https://fonts.googleapis.com/css?family=Orbitron:700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="gamePanel">
+    <div id="levelBoard">Level: 1</div>
+    <div id="scoreBoard">Score: 0</div>
+    <div id="livesBoard">Lives: 3</div>
+    <div id="inventoryBoard">Inventory: </div>
+    <div id="goalBoard">Goal: Reach the exit door. Collect keys, avoid traps, defeat monsters, solve puzzles!</div>
+    <canvas id="dungeonCanvas" width="720" height="480"></canvas>
+    <div id="controls">
+      Controls:<br>
+      Arrow Keys / WASD = Move<br>
+      Space = Use / Interact<br>
+      E = Use Item<br>
+      R = Restart Level<br>
+      N = Next Level (after win)<br>
+      Q = Drop Item<br>
+    </div>
+    <div id="msg"></div>
+    <button id="mainMenuBtn">Main Menu</button>
+  </div>
+  <script>
+    // Neon Dungeon: The Infinite Tower
+    // Complex, multi-level, puzzle, combat, inventory, traps, keys, switches, lasers, teleports, etc.
+
+    // --- CONSTANTS ---
+    const canvas = document.getElementById('dungeonCanvas');
+    const ctx = canvas.getContext('2d');
+    const msg = document.getElementById('msg');
+    const scoreBoard = document.getElementById('scoreBoard');
+    const levelBoard = document.getElementById('levelBoard');
+    const livesBoard = document.getElementById('livesBoard');
+    const inventoryBoard = document.getElementById('inventoryBoard');
+    const goalBoard = document.getElementById('goalBoard');
+    const TILE_SIZE = 40;
+    const MAP_W = Math.floor(canvas.width / TILE_SIZE);
+    const MAP_H = Math.floor(canvas.height / TILE_SIZE);
+
+    // --- GAME STATE ---
+    let level = 1, maxLevel = 50, score = 0, lives = 3;
+    let map = [];
+    let player = {};
+    let exit = {};
+    let monsters = [];
+    let items = [];
+    let traps = [];
+    let switches = [];
+    let lasers = [];
+    let blocks = [];
+    let teleports = [];
+    let coins = [];
+    let stars = [];
+    let win = false;
+    let gameOver = false;
+    let inventory = [];
+    let usedSwitches = {};
+    let levelSeed = 0;
+
+    // --- UTILS ---
+    function rand(seed) {
+      // Simple seeded random for repeatable levels
+      seed = (seed * 9301 + 49297) % 233280;
+      return seed / 233280;
+    }
+    function seededRandom(seed, min, max) {
+      return Math.floor(rand(seed) * (max - min + 1)) + min;
+    }
+    function shuffle(arr, seed) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        let j = seededRandom(seed + i, 0, i);
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    // Add a BFS function to check if the level is solvable (player can reach the door)
+    function isSolvable(map, start, end) {
+      const visited = Array.from({length: MAP_H}, () => Array(MAP_W).fill(false));
+      const queue = [start];
+      visited[start.y][start.x] = true;
+      const dirs = [
+        {dx:1,dy:0},{dx:-1,dy:0},{dx:0,dy:1},{dx:0,dy:-1}
+      ];
+      while (queue.length) {
+        let {x, y} = queue.shift();
+        if (x === end.x && y === end.y) return true;
+        for (let d of dirs) {
+          let nx = x + d.dx, ny = y + d.dy;
+          if (
+            nx >= 0 && nx < MAP_W &&
+            ny >= 0 && ny < MAP_H &&
+            !visited[ny][nx] &&
+            map[ny][nx] !== 1
+          ) {
+            visited[ny][nx] = true;
+            queue.push({x: nx, y: ny});
+          }
+        }
+      }
+      return false;
+    }
+
+    // --- LEVEL GENERATION ---
+    function generateLevel(levelNum) {
+      let solvable = false;
+      let tries = 0;
+      while (!solvable && tries < 100) {
+        levelSeed = levelNum * 12345 + tries;
+        map = [];
+        monsters = [];
+        items = [];
+        traps = [];
+        switches = [];
+        lasers = [];
+        blocks = [];
+        teleports = [];
+        coins = [];
+        stars = [];
+        usedSwitches = {};
+        inventory = [];
+        win = false;
+        gameOver = false;
+        msg.textContent = "";
+        // Generate map: 0=empty, 1=wall, 2=door, 3=trap, 4=key, 5=switch, 6=laser, 7=teleport, 8=coin, 9=star
+        for (let y = 0; y < MAP_H; y++) {
+          map[y] = [];
+          for (let x = 0; x < MAP_W; x++) {
+            if (y === 0 || y === MAP_H-1 || x === 0 || x === MAP_W-1) {
+              map[y][x] = 1; // Border wall
+            } else {
+              map[y][x] = (rand(levelSeed + x*y) < 0.18 + levelNum*0.005) ? 1 : 0;
+            }
+          }
+        }
+        // Place player
+        player = {
+          x: 1, y: 1, w: TILE_SIZE, h: TILE_SIZE,
+          hp: 3, invincible: 0
+        };
+        // Place exit door
+        exit = {x: MAP_W-2, y: MAP_H-2, w: TILE_SIZE, h: TILE_SIZE, locked: true};
+        map[exit.y][exit.x] = 2;
+        // Place key
+        let keyPlaced = false;
+        for (let ktries = 0; ktries < 100 && !keyPlaced; ktries++) {
+          let kx = seededRandom(levelSeed + 77, 2, MAP_W-3);
+          let ky = seededRandom(levelSeed + 88, 2, MAP_H-3);
+          if (map[ky][kx] === 0) {
+            items.push({type: "key", x: kx, y: ky});
+            map[ky][kx] = 4;
+            keyPlaced = true;
+          }
+        }
+        // Place monsters
+        let monsterCount = Math.min(2 + Math.floor(levelNum/2), 8);
+        for (let i = 0; i < monsterCount; i++) {
+          let mx = seededRandom(levelSeed + 100 + i, 2, MAP_W-3);
+          let my = seededRandom(levelSeed + 200 + i, 2, MAP_H-3);
+          if (map[my][mx] === 0 && !(mx === player.x && my === player.y)) {
+            monsters.push({
+              x: mx, y: my, w: TILE_SIZE, h: TILE_SIZE,
+              hp: 2 + Math.floor(levelNum/5),
+              pattern: shuffle([{dx:1,dy:0},{dx:-1,dy:0},{dx:0,dy:1},{dx:0,dy:-1}], levelSeed + i),
+              dirIndex: 0, wait: 0, type: "monster"
+            });
+          }
+        }
+        // Place traps
+        let trapCount = Math.min(2 + Math.floor(levelNum/3), 10);
+        for (let i = 0; i < trapCount; i++) {
+          let tx = seededRandom(levelSeed + 300 + i, 2, MAP_W-3);
+          let ty = seededRandom(levelSeed + 400 + i, 2, MAP_H-3);
+          if (map[ty][tx] === 0) {
+            traps.push({x: tx, y: ty, w: TILE_SIZE, h: TILE_SIZE, active: true});
+            map[ty][tx] = 3;
+          }
+        }
+        // Place switches
+        let switchCount = Math.min(1 + Math.floor(levelNum/5), 4);
+        for (let i = 0; i < switchCount; i++) {
+          let sx = seededRandom(levelSeed + 500 + i, 2, MAP_W-3);
+          let sy = seededRandom(levelSeed + 600 + i, 2, MAP_H-3);
+          if (map[sy][sx] === 0) {
+            switches.push({x: sx, y: sy, w: TILE_SIZE, h: TILE_SIZE, id: i, toggled: false});
+            map[sy][sx] = 5;
+          }
+        }
+        // Place lasers
+        let laserCount = Math.min(1 + Math.floor(levelNum/7), 3);
+        for (let i = 0; i < laserCount; i++) {
+          let lx = seededRandom(levelSeed + 700 + i, 2, MAP_W-3);
+          let ly = seededRandom(levelSeed + 800 + i, 2, MAP_H-3);
+          if (map[ly][lx] === 0) {
+            lasers.push({x: lx, y: ly, w: TILE_SIZE, h: TILE_SIZE, dir: i%4, active: true});
+            map[ly][lx] = 6;
+          }
+        }
+        // Place teleports
+        let teleportCount = Math.min(1 + Math.floor(levelNum/10), 2);
+        for (let i = 0; i < teleportCount; i++) {
+          let tx = seededRandom(levelSeed + 900 + i, 2, MAP_W-3);
+          let ty = seededRandom(levelSeed + 1000 + i, 2, MAP_H-3);
+          if (map[ty][tx] === 0) {
+            teleports.push({x: tx, y: ty, w: TILE_SIZE, h: TILE_SIZE, id: i});
+            map[ty][tx] = 7;
+          }
+        }
+        // Place coins
+        let coinCount = Math.min(3 + Math.floor(levelNum/2), 12);
+        for (let i = 0; i < coinCount; i++) {
+          let cx = seededRandom(levelSeed + 1100 + i, 2, MAP_W-3);
+          let cy = seededRandom(levelSeed + 1200 + i, 2, MAP_H-3);
+          if (map[cy][cx] === 0) {
+            coins.push({x: cx, y: cy, w: TILE_SIZE, h: TILE_SIZE, collected: false});
+            map[cy][cx] = 8;
+          }
+        }
+        // Place stars (bonus)
+        if (levelNum % 5 === 0) {
+          let sx = seededRandom(levelSeed + 1300, 2, MAP_W-3);
+          let sy = seededRandom(levelSeed + 1400, 2, MAP_H-3);
+          if (map[sy][sx] === 0) {
+            stars.push({x: sx, y: sy, w: TILE_SIZE, h: TILE_SIZE, collected: false});
+            map[sy][sx] = 9;
+          }
+        }
+        // Check if map is solvable (player can reach the door)
+        solvable = isSolvable(map, {x: player.x, y: player.y}, {x: exit.x, y: exit.y});
+        tries++;
+      }
+    }
+
+    // --- DRAW ---
+    function drawMap() {
+      for (let y = 0; y < MAP_H; y++) {
+        for (let x = 0; x < MAP_W; x++) {
+          if (map[y][x] === 1) {
+            ctx.save();
+            ctx.fillStyle = "#23263a";
+            ctx.shadowColor = "#00ffd0";
+            ctx.shadowBlur = 8;
+            ctx.fillRect(x*TILE_SIZE, y*TILE_SIZE, TILE_SIZE, TILE_SIZE);
+            ctx.restore();
+            ctx.save();
+            ctx.strokeStyle = "#00ffd0";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x*TILE_SIZE, y*TILE_SIZE, TILE_SIZE, TILE_SIZE);
+            ctx.restore();
+          }
+          if (map[y][x] === 2) {
+            // Door
+            ctx.save();
+            ctx.fillStyle = "#ffe600";
+            ctx.shadowColor = "#ffe600";
+            ctx.shadowBlur = 12;
+            ctx.fillRect(x*TILE_SIZE+8, y*TILE_SIZE+8, TILE_SIZE-16, TILE_SIZE-16);
+            ctx.restore();
+          }
+          if (map[y][x] === 3) {
+            // Trap
+            ctx.save();
+            ctx.fillStyle = "#ff0000";
+            ctx.shadowColor = "#ff0000";
+            ctx.shadowBlur = 12;
+            ctx.fillRect(x*TILE_SIZE+10, y*TILE_SIZE+10, TILE_SIZE-20, TILE_SIZE-20);
+            ctx.restore();
+          }
+          if (map[y][x] === 5) {
+            // Switch
+            ctx.save();
+            ctx.fillStyle = "#00ffd0";
+            ctx.shadowColor = "#00ffd0";
+            ctx.shadowBlur = 12;
+            ctx.fillRect(x*TILE_SIZE+12, y*TILE_SIZE+12, TILE_SIZE-24, TILE_SIZE-24);
+            ctx.restore();
+          }
+          if (map[y][x] === 6) {
+            // Laser
+            ctx.save();
+            ctx.fillStyle = "#ff00c8";
+            ctx.shadowColor = "#ff00c8";
+            ctx.shadowBlur = 12;
+            ctx.fillRect(x*TILE_SIZE+14, y*TILE_SIZE+14, TILE_SIZE-28, TILE_SIZE-28);
+            ctx.restore();
+          }
+          if (map[y][x] === 7) {
+            // Teleport
+            ctx.save();
+            ctx.fillStyle = "#00ffd0";
+            ctx.shadowColor = "#00ffd0";
+            ctx.shadowBlur = 12;
+            ctx.beginPath();
+            ctx.arc(x*TILE_SIZE+TILE_SIZE/2, y*TILE_SIZE+TILE_SIZE/2, TILE_SIZE/3, 0, Math.PI*2);
+            ctx.fill();
+            ctx.restore();
+          }
+          if (map[y][x] === 8) {
+            // Coin
+            ctx.save();
+            ctx.fillStyle = "#ffe600";
+            ctx.shadowColor = "#ffe600";
+            ctx.shadowBlur = 12;
+            ctx.beginPath();
+            ctx.arc(x*TILE_SIZE+TILE_SIZE/2, y*TILE_SIZE+TILE_SIZE/2, TILE_SIZE/4, 0, Math.PI*2);
+            ctx.fill();
+            ctx.restore();
+          }
+          if (map[y][x] === 9) {
+            // Star
+            ctx.save();
+            ctx.fillStyle = "#ff00c8";
+            ctx.shadowColor = "#ff00c8";
+            ctx.shadowBlur = 18;
+            ctx.beginPath();
+            ctx.arc(x*TILE_SIZE+TILE_SIZE/2, y*TILE_SIZE+TILE_SIZE/2, TILE_SIZE/3, 0, Math.PI*2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+      }
+    }
+
+    function drawPlayer() {
+      ctx.save();
+      ctx.shadowColor = "#ffe600";
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = "#ffe600";
+      ctx.fillRect(player.x*TILE_SIZE, player.y*TILE_SIZE, TILE_SIZE, TILE_SIZE);
+      ctx.restore();
+      ctx.save();
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(player.x*TILE_SIZE, player.y*TILE_SIZE, TILE_SIZE, TILE_SIZE);
+      ctx.restore();
+    }
+
+    function drawMonsters() {
+      monsters.forEach(m => {
+        ctx.save();
+        ctx.shadowColor = "#ff00c8";
+        ctx.shadowBlur = 16;
+        ctx.fillStyle = "#ff00c8";
+        ctx.fillRect(m.x*TILE_SIZE, m.y*TILE_SIZE, TILE_SIZE, TILE_SIZE);
+        ctx.restore();
+        ctx.save();
+        ctx.strokeStyle = "#fff";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(m.x*TILE_SIZE, m.y*TILE_SIZE, TILE_SIZE, TILE_SIZE);
+        ctx.restore();
+      });
+    }
+
+    function drawItems() {
+      items.forEach(it => {
+        if (it.type === "key") {
+          ctx.save();
+          ctx.fillStyle = "#00ffd0";
+          ctx.shadowColor = "#00ffd0";
+          ctx.shadowBlur = 12;
+          ctx.beginPath();
+          ctx.arc(it.x*TILE_SIZE+TILE_SIZE/2, it.y*TILE_SIZE+TILE_SIZE/2, TILE_SIZE/4, 0, Math.PI*2);
+          ctx.fill();
+          ctx.restore();
+        }
+        if (it.type === "potion") {
+          ctx.save();
+          ctx.fillStyle = "#00ff00";
+          ctx.shadowColor = "#00ff00";
+          ctx.shadowBlur = 12;
+          ctx.beginPath();
+          ctx.arc(it.x*TILE_SIZE+TILE_SIZE/2, it.y*TILE_SIZE+TILE_SIZE/2, TILE_SIZE/4, 0, Math.PI*2);
+          ctx.fill();
+          ctx.restore();
+        }
+      });
+    }
+
+    function drawInventory() {
+      let html = "Inventory: ";
+      inventory.forEach(item => {
+        if (item.type === "key") html += `<span class="item-icon key"></span>`;
+        if (item.type === "potion") html += `<span class="item-icon potion"></span>`;
+      });
+      inventoryBoard.innerHTML = html;
+    }
+
+    function drawGame() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawMap();
+      drawPlayer();
+      drawMonsters();
+      drawItems();
+      drawInventory();
+    }
+
+    // --- GAME LOGIC ---
+    function updatePlayer() {
+      if (win || gameOver) return;
+      // Trap collision
+      traps.forEach(trap => {
+        if (trap.active && Math.floor(player.x) === trap.x && Math.floor(player.y) === trap.y) {
+          if (player.invincible === 0) {
+            lives--;
+            player.invincible = 30;
+            msg.textContent = "You hit a trap!";
+            if (lives <= 0) {
+              gameOver = true;
+              msg.textContent = "Game Over!";
+            }
+          }
+        }
+      });
+      if (player.invincible > 0) player.invincible--;
+      // Monster collision
+      monsters.forEach(m => {
+        if (Math.floor(player.x) === m.x && Math.floor(player.y) === m.y) {
+          if (player.invincible === 0) {
+            lives--;
+            player.invincible = 30;
+            msg.textContent = "A monster hit you!";
+            if (lives <= 0) {
+              gameOver = true;
+              msg.textContent = "Game Over!";
+            }
+          }
+        }
+      });
+      // Coin collection
+      coins.forEach(coin => {
+        if (!coin.collected && Math.floor(player.x) === coin.x && Math.floor(player.y) === coin.y) {
+          coin.collected = true;
+          score += 10;
+          msg.textContent = "Coin collected!";
+        }
+      });
+      // Star collection
+      stars.forEach(star => {
+        if (!star.collected && Math.floor(player.x) === star.x && Math.floor(player.y) === star.y) {
+          star.collected = true;
+          score += 100;
+          msg.textContent = "Star collected!";
+        }
+      });
+      // Key collection
+      items.forEach((it, idx) => {
+        if (it.type === "key" && Math.floor(player.x) === it.x && Math.floor(player.y) === it.y) {
+          inventory.push({type: "key"});
+          items.splice(idx, 1);
+          msg.textContent = "Key collected!";
+        }
+        if (it.type === "potion" && Math.floor(player.x) === it.x && Math.floor(player.y) === it.y) {
+          inventory.push({type: "potion"});
+          items.splice(idx, 1);
+          msg.textContent = "Potion collected!";
+        }
+      });
+      // Teleport
+      teleports.forEach(tp => {
+        if (Math.floor(player.x) === tp.x && Math.floor(player.y) === tp.y) {
+          let other = teleports.find(t => t.id !== tp.id);
+          if (other) {
+            player.x = other.x;
+            player.y = other.y;
+            msg.textContent = "Teleported!";
+          }
+        }
+      });
+      // Door
+      if (Math.floor(player.x) === exit.x && Math.floor(player.y) === exit.y) {
+        if (!exit.locked) {
+          win = true;
+          score += 200;
+          msg.textContent = "Level Complete!";
+        } else {
+          msg.textContent = "Door is locked! Find the key.";
+        }
+      }
+      // Laser collision
+      lasers.forEach(laser => {
+        if (laser.active) {
+          let lx = laser.x, ly = laser.y;
+          let hit = false;
+          if (laser.dir === 0) { // right
+            if (Math.floor(player.y) === ly && player.x > lx) hit = true;
+          }
+          if (laser.dir === 1) { // down
+            if (Math.floor(player.x) === lx && player.y > ly) hit = true;
+          }
+          if (laser.dir === 2) { // left
+            if (Math.floor(player.y) === ly && player.x < lx) hit = true;
+          }
+          if (laser.dir === 3) { // up
+            if (Math.floor(player.x) === lx && player.y < ly) hit = true;
+          }
+          if (hit && player.invincible === 0) {
+            lives--;
+            player.invincible = 30;
+            msg.textContent = "Laser hit!";
+            if (lives <= 0) {
+              gameOver = true;
+              msg.textContent = "Game Over!";
+            }
+          }
+        }
+      });
+      // Switches
+      switches.forEach(sw => {
+        if (Math.floor(player.x) === sw.x && Math.floor(player.y) === sw.y && !sw.toggled) {
+          sw.toggled = true;
+          usedSwitches[sw.id] = true;
+          msg.textContent = "Switch activated!";
+          // Unlock door if all switches toggled
+          if (switches.every(s => s.toggled)) {
+            exit.locked = false;
+            msg.textContent = "Door unlocked!";
+          }
+        }
+      });
+    }
+
+    function updateMonsters() {
+      monsters.forEach(m => {
+        if (m.wait > 0) {
+          m.wait--;
+          return;
+        }
+        let d = m.pattern[m.dirIndex];
+        let nx = m.x + d.dx, ny = m.y + d.dy;
+        if (
+          nx >= 1 && nx < MAP_W-1 &&
+          ny >= 1 && ny < MAP_H-1 &&
+          map[ny][nx] !== 1 &&
+          !monsters.some(other => other !== m && other.x === nx && other.y === ny)
+        ) {
+          m.x = nx;
+          m.y = ny;
+        } else {
+          m.dirIndex = (m.dirIndex + 1) % m.pattern.length;
+        }
+        m.wait = 18;
+      });
+    }
+
+    function drawGameOver() {
+      ctx.save();
+      ctx.fillStyle = "#ff00c8";
+      ctx.font = "bold 32px Orbitron, Arial";
+      ctx.textAlign = "center";
+      ctx.shadowColor = "#ff00c8";
+      ctx.shadowBlur = 16;
+      ctx.fillText("GAME OVER", canvas.width/2, canvas.height/2-10);
+      ctx.font = "bold 18px Orbitron, Arial";
+      ctx.fillStyle = "#fff";
+      ctx.shadowBlur = 0;
+      ctx.fillText("Press R to Restart Level", canvas.width/2, canvas.height/2 + 28);
+      ctx.textAlign = "left";
+      ctx.restore();
+    }
+
+    function drawWin() {
+      ctx.save();
+      ctx.fillStyle = "#00ffd0";
+      ctx.font = "bold 32px Orbitron, Arial";
+      ctx.textAlign = "center";
+      ctx.shadowColor = "#00ffd0";
+      ctx.shadowBlur = 16;
+      ctx.fillText("LEVEL COMPLETE!", canvas.width/2, canvas.height/2-10);
+      ctx.font = "bold 18px Orbitron, Arial";
+      ctx.fillStyle = "#fff";
+      ctx.shadowBlur = 0;
+      ctx.fillText("Press N for next level", canvas.width/2, canvas.height/2 + 28);
+      ctx.textAlign = "left";
+      ctx.restore();
+    }
+
+    function drawAll() {
+      drawGame();
+      if (gameOver) drawGameOver();
+      if (win) drawWin();
+      scoreBoard.textContent = "Score: " + score;
+      levelBoard.textContent = "Level: " + level;
+      livesBoard.textContent = "Lives: " + lives;
+      drawInventory();
+    }
+
+    function gameLoop() {
+      if (!win && !gameOver) {
+        updatePlayer();
+        updateMonsters();
+      }
+      drawAll();
+      requestAnimationFrame(gameLoop);
+    }
+
+    // --- INPUT ---
+    document.addEventListener('keydown', e => {
+      if (gameOver && (e.key === 'r' || e.key === 'R')) {
+        lives = 3;
+        score = 0;
+        generateLevel(level);
+      }
+      if (win && (e.key === 'n' || e.key === 'N')) {
+        if (level < maxLevel) {
+          level++;
+          generateLevel(level);
+        }
+      }
+      if (gameOver || win) return;
+      let dx = 0, dy = 0;
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') dx = -1;
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') dx = 1;
+      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') dy = -1;
+      if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') dy = 1;
+      if (dx !== 0 || dy !== 0) {
+        let nx = player.x + dx;
+        let ny = player.y + dy;
+        // Check bounds and walls
+        if (
+          nx >= 1 && nx < MAP_W-1 &&
+          ny >= 1 && ny < MAP_H-1 &&
+          map[ny][nx] !== 1 &&
+          !monsters.some(m => m.x === nx && m.y === ny)
+        ) {
+          player.x = nx;
+          player.y = ny;
+        }
+      }
+      // Use/interact
+      if (e.key === ' ' || e.key === 'Spacebar') {
+        // Use key on door
+        if (Math.floor(player.x) === exit.x && Math.floor(player.y) === exit.y && exit.locked) {
+          let keyIdx = inventory.findIndex(it => it.type === "key");
+          if (keyIdx !== -1) {
+            exit.locked = false;
+            inventory.splice(keyIdx, 1);
+            msg.textContent = "Door unlocked!";
+          } else {
+            msg.textContent = "You need a key!";
+          }
+        }
+        // Use potion
+        let potionIdx = inventory.findIndex(it => it.type === "potion");
+        if (potionIdx !== -1 && player.hp < 3) {
+          player.hp = 3;
+          inventory.splice(potionIdx, 1);
+          msg.textContent = "Potion used!";
+        }
+      }
+      // Drop item
+      if (e.key === 'q' || e.key === 'Q') {
+        if (inventory.length > 0) {
+          let drop = inventory.pop();
+          items.push({type: drop.type, x: Math.floor(player.x), y: Math.floor(player.y)});
+          msg.textContent = "Item dropped!";
+        }
+      }
+      // Use item
+      if (e.key === 'e' || e.key === 'E') {
+        // Use potion if available
+        let potionIdx = inventory.findIndex(it => it.type === "potion");
+        if (potionIdx !== -1 && player.hp < 3) {
+          player.hp = 3;
+          inventory.splice(potionIdx, 1);
+          msg.textContent = "Potion used!";
+        }
+      }
+      // Restart level
+      if (e.key === 'r' || e.key === 'R') {
+        generateLevel(level);
+      }
+    });
+
+    document.getElementById('mainMenuBtn').onclick = function() {
+      window.location.href = '../index.html';
+    };
+
+    // --- INIT ---
+    generateLevel(level);
+    gameLoop();
+  </script>
+</body>
+</html>

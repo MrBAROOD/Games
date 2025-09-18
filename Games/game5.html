@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Neon Snake</title>
+  <style>
+    body {
+      background: radial-gradient(ellipse at top, #23263a 0%, #181c2b 100%);
+      color: #fff;
+      font-family: Orbitron, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      height: 100vh;
+      justify-content: center;
+    }
+    #scoreBoard {
+      margin-bottom: 10px;
+      font-size: 20px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      text-shadow: 0 2px 8px #00ffd0;
+    }
+    canvas {
+      background: linear-gradient(180deg, #23263a 60%, #181c2b 100%);
+      border: 2px solid #00ffd0;
+      border-radius: 12px;
+      display: block;
+      box-shadow: 0 8px 32px #00ffd055;
+    }
+    #mainMenuBtn {
+      margin-top: 16px;
+      font-size: 18px;
+      padding: 6px 18px;
+      border-radius: 8px;
+      border: none;
+      background: #00ffd0;
+      color: #23263a;
+      font-family: Orbitron, Arial, sans-serif;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 2px 8px #00ffd055;
+    }
+  </style>
+  <link href="https://fonts.googleapis.com/css?family=Orbitron:700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="scoreBoard">Score: 0</div>
+  <canvas id="neonSnake" width="350" height="480"></canvas>
+  <button id="mainMenuBtn">Main Menu</button>
+  <script>
+    // --- Neon Snake ---
+    // Classic snake with neon style and powerups!
+    const canvas = document.getElementById('neonSnake');
+    const ctx = canvas.getContext('2d');
+
+    const grid = 20;
+    let snake = [{x: 8, y: 12}];
+    let dir = {x: 1, y: 0};
+    let nextDir = {x: 1, y: 0};
+    let food = {x: 15, y: 10};
+    let powerup = null;
+    let score = 0, gameOver = false;
+    let speed = 120;
+    let moveTimer = 0;
+
+    function randomPos() {
+      return {
+        x: Math.floor(Math.random() * (canvas.width / grid)),
+        y: Math.floor(Math.random() * (canvas.height / grid))
+      };
+    }
+
+    function spawnFood() {
+      let pos;
+      do {
+        pos = randomPos();
+      } while (snake.some(s => s.x === pos.x && s.y === pos.y));
+      food = pos;
+    }
+
+    function spawnPowerup() {
+      let pos;
+      do {
+        pos = randomPos();
+      } while (snake.some(s => s.x === pos.x && s.y === pos.y) || (food.x === pos.x && food.y === pos.y));
+      powerup = {x: pos.x, y: pos.y, timer: 100};
+    }
+
+    function drawSnake() {
+      snake.forEach((s, i) => {
+        ctx.save();
+        ctx.shadowColor = "#00ffd0";
+        ctx.shadowBlur = 10;
+        ctx.fillStyle = i === 0 ? "#ffe600" : "#00ffd0";
+        ctx.fillRect(s.x * grid, s.y * grid, grid, grid);
+        ctx.restore();
+      });
+    }
+
+    function drawFood() {
+      ctx.save();
+      ctx.shadowColor = "#00ff77";
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = "#00ff77";
+      ctx.beginPath();
+      ctx.arc(food.x * grid + grid/2, food.y * grid + grid/2, grid/2-2, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawPowerup() {
+      if (powerup) {
+        ctx.save();
+        ctx.shadowColor = "#ff00c8";
+        ctx.shadowBlur = 10;
+        ctx.fillStyle = "#ff00c8";
+        ctx.beginPath();
+        ctx.arc(powerup.x * grid + grid/2, powerup.y * grid + grid/2, grid/2-2, 0, Math.PI*2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function drawScore() {
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 18px Orbitron, Arial";
+      ctx.fillText("Score: " + score, 12, 28);
+      document.getElementById('scoreBoard').textContent = "Score: " + score;
+    }
+
+    function drawGameOver() {
+      ctx.save();
+      ctx.fillStyle = "#ff00c8";
+      ctx.font = "bold 32px Orbitron, Arial";
+      ctx.textAlign = "center";
+      ctx.shadowColor = "#ff00c8";
+      ctx.shadowBlur = 16;
+      ctx.fillText("GAME OVER", canvas.width/2, canvas.height/2-10);
+      ctx.font = "bold 18px Orbitron, Arial";
+      ctx.fillStyle = "#fff";
+      ctx.shadowBlur = 0;
+      ctx.fillText("Press R to Restart", canvas.width/2, canvas.height/2 + 30);
+      ctx.textAlign = "left";
+      ctx.restore();
+    }
+
+    function update() {
+      dir = nextDir;
+      let head = {x: snake[0].x + dir.x, y: snake[0].y + dir.y};
+      // Wall wrap
+      if (head.x < 0) head.x = canvas.width / grid - 1;
+      if (head.x >= canvas.width / grid) head.x = 0;
+      if (head.y < 0) head.y = canvas.height / grid - 1;
+      if (head.y >= canvas.height / grid) head.y = 0;
+
+      // Self collision
+      if (snake.some(s => s.x === head.x && s.y === head.y)) {
+        gameOver = true;
+        return;
+      }
+
+      snake.unshift(head);
+
+      // Food
+      if (head.x === food.x && head.y === food.y) {
+        score++;
+        spawnFood();
+        if (Math.random() < 0.25 && !powerup) spawnPowerup();
+      } else if (powerup && head.x === powerup.x && head.y === powerup.y) {
+        score += 3;
+        speed = Math.max(60, speed - 10);
+        powerup = null;
+      } else {
+        snake.pop();
+      }
+
+      // Powerup timer
+      if (powerup) {
+        powerup.timer--;
+        if (powerup.timer <= 0) powerup = null;
+      }
+    }
+
+    function gameLoop(ts) {
+      if (gameOver) {
+        drawGameOver();
+        return;
+      }
+      if (!moveTimer) moveTimer = ts;
+      if (ts - moveTimer > speed) {
+        update();
+        moveTimer = ts;
+      }
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawSnake();
+      drawFood();
+      drawPowerup();
+      drawScore();
+      requestAnimationFrame(gameLoop);
+    }
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'ArrowLeft' && dir.x !== 1) nextDir = {x: -1, y: 0};
+      if (e.key === 'ArrowRight' && dir.x !== -1) nextDir = {x: 1, y: 0};
+      if (e.key === 'ArrowUp' && dir.y !== 1) nextDir = {x: 0, y: -1};
+      if (e.key === 'ArrowDown' && dir.y !== -1) nextDir = {x: 0, y: 1};
+      if (e.key === 'r' || e.key === 'R') {
+        if (gameOver) restartGame();
+      }
+    });
+
+    function restartGame() {
+      snake = [{x: 8, y: 12}];
+      dir = {x: 1, y: 0};
+      nextDir = {x: 1, y: 0};
+      spawnFood();
+      powerup = null;
+      score = 0;
+      gameOver = false;
+      speed = 120;
+      moveTimer = 0;
+      requestAnimationFrame(gameLoop);
+    }
+
+    spawnFood();
+    requestAnimationFrame(gameLoop);
+
+    document.getElementById('mainMenuBtn').onclick = function() {
+      window.location.href = '../index.html';
+    };
+  </script>
+</body>
+</html>

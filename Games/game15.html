@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Neon Chicken Fling!</title>
+  <style>
+    body {
+      background: radial-gradient(ellipse at top, #23263a 0%, #181c2b 100%);
+      color: #fff;
+      font-family: Orbitron, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      height: 100vh;
+      justify-content: center;
+    }
+    #gamePanel {
+      background: linear-gradient(180deg, #23263a 60%, #181c2b 100%);
+      border: 2px solid #00ffd0;
+      border-radius: 16px;
+      box-shadow: 0 8px 32px #00ffd055;
+      padding: 24px 24px 18px 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 640px;
+      margin-bottom: 12px;
+    }
+    #levelBoard, #scoreBoard, #chickensBoard {
+      margin-bottom: 10px;
+      font-size: 18px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      text-shadow: 0 2px 8px #00ffd0;
+    }
+    #controls {
+      margin-top: 10px;
+      color: #ffe600;
+      font-size: 15px;
+      text-align: center;
+      letter-spacing: 1px;
+    }
+    canvas {
+      background: linear-gradient(180deg, #23263a 60%, #181c2b 100%);
+      border: 2px solid #00ffd0;
+      border-radius: 12px;
+      display: block;
+      box-shadow: 0 8px 32px #00ffd055;
+      margin-bottom: 10px;
+    }
+    #mainMenuBtn {
+      margin-top: 16px;
+      font-size: 18px;
+      padding: 6px 18px;
+      border-radius: 8px;
+      border: none;
+      background: #00ffd0;
+      color: #23263a;
+      font-family: Orbitron, Arial, sans-serif;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 2px 8px #00ffd055;
+    }
+    #msg {
+      margin-top: 10px;
+      font-size: 16px;
+      color: #ff00c8;
+      text-align: center;
+      min-height: 24px;
+    }
+    #goalBoard {
+      margin-bottom: 10px;
+      font-size: 16px;
+      color: #ffe600;
+      text-align: center;
+    }
+  </style>
+  <link href="https://fonts.googleapis.com/css?family=Orbitron:700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="gamePanel">
+    <div id="levelBoard">Level: 1</div>
+    <div id="scoreBoard">Score: 0</div>
+    <div id="chickensBoard">Chickens Left: 5</div>
+    <div id="goalBoard">Goal: Fling the neon chicken into the nest!</div>
+    <canvas id="chickenCanvas" width="900" height="540"></canvas>
+    <div id="controls">
+      Controls:<br>
+      Drag mouse from chicken to aim and set power<br>
+      Release to fling chicken<br>
+      R = Restart Level<br>
+      N = Next Level (after win)
+    </div>
+    <div id="msg"></div>
+    <button id="mainMenuBtn">Main Menu</button>
+  </div>
+  <script>
+    // Neon Chicken Fling! - Fling chickens into the nest, funny physics
+
+    const canvas = document.getElementById('chickenCanvas');
+    const ctx = canvas.getContext('2d');
+    const msg = document.getElementById('msg');
+    const scoreBoard = document.getElementById('scoreBoard');
+    const levelBoard = document.getElementById('levelBoard');
+    const chickensBoard = document.getElementById('chickensBoard');
+    const goalBoard = document.getElementById('goalBoard');
+
+    let level = 1, maxLevel = 30, score = 0;
+    let chickensLeft = 5;
+    let chickens = [];
+    let win = false;
+    let dragging = false;
+    let dragStart = null;
+    let dragEnd = null;
+    let launchPos = {x: 120, y: canvas.height - 120};
+    let gravity = 0.7;
+    let nest = {x: canvas.width - 180, y: 120, r: 48};
+    let obstacles = [];
+
+    function resetLevel() {
+      if (level === 0) {
+        chickensLeft = 0;
+        chickens = [];
+        win = false;
+        msg.textContent = "Game Over! Press R to restart.";
+        obstacles = [];
+        drawUI();
+        return;
+      }
+      chickensLeft = Math.max(3, 6 - Math.floor(level/10));
+      chickens = [];
+      win = false;
+      msg.textContent = "";
+      // Randomize nest position
+      let nestSafe = false;
+      while (!nestSafe) {
+        nest = {
+          x: 180 + Math.floor(Math.random() * (canvas.width - 360)),
+          y: 80 + Math.floor(Math.random() * (canvas.height - 200)),
+          r: 48
+        };
+        // Place obstacles (funny boxes), ensure none overlap nest
+        obstacles = [];
+        let obsCount = Math.min(2 + Math.floor(level/3), 7);
+        let overlap = false;
+        for (let i = 0; i < obsCount; i++) {
+          let tries = 0;
+          let box;
+          do {
+            box = {
+              x: 220 + Math.random() * (canvas.width - 400),
+              y: 140 + Math.random() * (canvas.height - 260),
+              w: 60 + Math.random()*40,
+              h: 40 + Math.random()*30,
+              vx: 0,
+              vy: 0
+            };
+            // Check overlap with nest
+            let closestX = Math.max(box.x, Math.min(nest.x, box.x + box.w));
+            let closestY = Math.max(box.y, Math.min(nest.y, box.y + box.h));
+            let distX = nest.x - closestX;
+            let distY = nest.y - closestY;
+            let dist = Math.sqrt(distX*distX + distY*distY);
+            overlap = dist < nest.r + 10;
+            tries++;
+          } while (overlap && tries < 10);
+          if (!overlap) obstacles.push(box);
+        }
+        nestSafe = obstacles.length === obsCount;
+      }
+      // Randomize launcher position
+      launchPos = {
+        x: 80 + Math.floor(Math.random() * 120),
+        y: canvas.height - (80 + Math.floor(Math.random() * 120))
+      };
+      drawUI();
+    }
+
+    function drawUI() {
+      levelBoard.textContent = "Level: " + level;
+      scoreBoard.textContent = "Score: " + score;
+      chickensBoard.textContent = "Chickens Left: " + chickensLeft;
+      goalBoard.textContent = "Goal: Fling the neon chicken into the nest!";
+    }
+
+    function drawNest() {
+      ctx.save();
+      ctx.shadowColor = "#ffe600";
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = "#ffe600";
+      ctx.beginPath();
+      ctx.arc(nest.x, nest.y, nest.r, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+      ctx.save();
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(nest.x, nest.y, nest.r, 0, Math.PI*2);
+      ctx.stroke();
+      ctx.restore();
+      ctx.save();
+      ctx.font = "bold 22px Orbitron, Arial";
+      ctx.fillStyle = "#23263a";
+      ctx.textAlign = "center";
+      ctx.fillText("NEST", nest.x, nest.y+8);
+      ctx.restore();
+    }
+
+    function drawObstacles() {
+      obstacles.forEach(box => {
+        ctx.save();
+        ctx.shadowColor = "#00ffd0";
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = "#23263a";
+        ctx.fillRect(box.x, box.y, box.w, box.h);
+        ctx.restore();
+        ctx.save();
+        ctx.strokeStyle = "#ffe600";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(box.x, box.y, box.w, box.h);
+        ctx.restore();
+      });
+    }
+
+    function drawChickens() {
+      chickens.forEach(chicken => {
+        ctx.save();
+        ctx.shadowColor = "#ff00c8";
+        ctx.shadowBlur = 16;
+        ctx.beginPath();
+        ctx.arc(chicken.x, chicken.y, chicken.r, 0, Math.PI*2);
+        ctx.fillStyle = "#ff00c8";
+        ctx.fill();
+        ctx.restore();
+        ctx.save();
+        ctx.strokeStyle = "#fff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(chicken.x, chicken.y, chicken.r, 0, Math.PI*2);
+        ctx.stroke();
+        ctx.restore();
+        // Draw beak (funny)
+        ctx.save();
+        ctx.fillStyle = "#ffe600";
+        ctx.beginPath();
+        ctx.moveTo(chicken.x + chicken.r, chicken.y);
+        ctx.lineTo(chicken.x + chicken.r + 12, chicken.y - 6);
+        ctx.lineTo(chicken.x + chicken.r + 12, chicken.y + 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        // Draw eyes
+        ctx.save();
+        ctx.fillStyle = "#fff";
+        ctx.beginPath();
+        ctx.arc(chicken.x + 8, chicken.y - 8, 5, 0, Math.PI*2);
+        ctx.arc(chicken.x + 8, chicken.y + 8, 5, 0, Math.PI*2);
+        ctx.fill();
+        ctx.restore();
+        ctx.save();
+        ctx.fillStyle = "#23263a";
+        ctx.beginPath();
+        ctx.arc(chicken.x + 10, chicken.y - 8, 2, 0, Math.PI*2);
+        ctx.arc(chicken.x + 10, chicken.y + 8, 2, 0, Math.PI*2);
+        ctx.fill();
+        ctx.restore();
+      });
+    }
+
+    function drawLauncher() {
+      ctx.save();
+      ctx.shadowColor = "#ffe600";
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = "#ffe600";
+      ctx.beginPath();
+      ctx.arc(launchPos.x, launchPos.y, 28, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+      ctx.save();
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(launchPos.x, launchPos.y, 28, 0, Math.PI*2);
+      ctx.stroke();
+      ctx.restore();
+      // Draw aim line if dragging
+      if (dragging && dragStart && dragEnd) {
+        ctx.save();
+        ctx.strokeStyle = "#00ffd0";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(launchPos.x, launchPos.y);
+        ctx.lineTo(dragEnd.x, dragEnd.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+      // Draw chicken ready to launch
+      if (!dragging && chickensLeft > 0 && !win && level !== 0) {
+        ctx.save();
+        ctx.shadowColor = "#ff00c8";
+        ctx.shadowBlur = 16;
+        ctx.beginPath();
+        ctx.arc(launchPos.x, launchPos.y, 22, 0, Math.PI*2);
+        ctx.fillStyle = "#ff00c8";
+        ctx.fill();
+        ctx.restore();
+        ctx.save();
+        ctx.strokeStyle = "#fff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(launchPos.x, launchPos.y, 22, 0, Math.PI*2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    function drawWin() {
+      ctx.save();
+      ctx.fillStyle = "#00ffd0";
+      ctx.font = "bold 32px Orbitron, Arial";
+      ctx.textAlign = "center";
+      ctx.shadowColor = "#00ffd0";
+      ctx.shadowBlur = 16;
+      ctx.fillText("LEVEL COMPLETE!", canvas.width/2, canvas.height/2-10);
+      ctx.font = "bold 18px Orbitron, Arial";
+      ctx.fillStyle = "#fff";
+      ctx.shadowBlur = 0;
+      ctx.fillText("Press N for next level", canvas.width/2, canvas.height/2 + 28);
+      ctx.textAlign = "left";
+      ctx.restore();
+    }
+
+    function drawGameOver() {
+      ctx.save();
+      ctx.fillStyle = "#ff00c8";
+      ctx.font = "bold 32px Orbitron, Arial";
+      ctx.textAlign = "center";
+      ctx.shadowColor = "#ff00c8";
+      ctx.shadowBlur = 16;
+      ctx.fillText("OUT OF CHICKENS!", canvas.width/2, canvas.height/2-10);
+      ctx.font = "bold 18px Orbitron, Arial";
+      ctx.fillStyle = "#fff";
+      ctx.shadowBlur = 0;
+      ctx.fillText("Press R to Restart Level", canvas.width/2, canvas.height/2 + 28);
+      ctx.textAlign = "left";
+      ctx.restore();
+    }
+
+    function drawAll() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (level !== 0) {
+        // Draw walls
+        ctx.save();
+        ctx.strokeStyle = "#00ffd0";
+        ctx.lineWidth = 10;
+        ctx.shadowColor = "#00ffd0";
+        ctx.shadowBlur = 16;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(canvas.width, 0);
+        ctx.lineTo(canvas.width, canvas.height);
+        ctx.lineTo(0, canvas.height);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+
+        drawNest();
+        drawObstacles();
+        drawChickens();
+        drawLauncher();
+        if (win) drawWin();
+        if (!win && chickensLeft === 0 && chickens.length === 0) drawGameOver();
+      } else {
+        // Game Over screen
+        ctx.save();
+        ctx.fillStyle = "#ff00c8";
+        ctx.font = "bold 38px Orbitron, Arial";
+        ctx.textAlign = "center";
+        ctx.shadowColor = "#ff00c8";
+        ctx.shadowBlur = 16;
+        ctx.fillText("GAME OVER!", canvas.width/2, canvas.height/2-10);
+        ctx.font = "bold 22px Orbitron, Arial";
+        ctx.fillStyle = "#fff";
+        ctx.shadowBlur = 0;
+        ctx.fillText("Press R to Restart", canvas.width/2, canvas.height/2 + 38);
+        ctx.textAlign = "left";
+        ctx.restore();
+      }
+      drawUI();
+    }
+
+    function updateChickens() {
+      if (level === 0) return;
+      chickens.forEach(chicken => {
+        chicken.vy += gravity;
+        chicken.x += chicken.vx;
+        chicken.y += chicken.vy;
+        // Wall collision and deflection
+        if (chicken.x - chicken.r < 0) {
+          chicken.x = chicken.r;
+          chicken.vx = Math.abs(chicken.vx) * 1.1; // deflect and fling
+        }
+        if (chicken.x + chicken.r > canvas.width) {
+          chicken.x = canvas.width - chicken.r;
+          chicken.vx = -Math.abs(chicken.vx) * 1.1;
+        }
+        if (chicken.y - chicken.r < 0) {
+          chicken.y = chicken.r;
+          chicken.vy = Math.abs(chicken.vy) * 1.1;
+        }
+        if (chicken.y + chicken.r > canvas.height) {
+          chicken.y = canvas.height - chicken.r;
+          chicken.vy = -Math.abs(chicken.vy) * 0.7;
+          chicken.vx *= 0.8;
+          if (Math.abs(chicken.vy) < 1) chicken.vy = 0;
+        }
+        // Obstacle collision
+        obstacles.forEach(box => {
+          let closestX = Math.max(box.x, Math.min(chicken.x, box.x + box.w));
+          let closestY = Math.max(box.y, Math.min(chicken.y, box.y + box.h));
+          let distX = chicken.x - closestX;
+          let distY = chicken.y - closestY;
+          let dist = Math.sqrt(distX*distX + distY*distY);
+          if (dist < chicken.r) {
+            // Bounce chicken off box
+            let angle = Math.atan2(distY, distX);
+            let speed = Math.sqrt(chicken.vx*chicken.vx + chicken.vy*chicken.vy) * 1.1 + 2;
+            chicken.vx = Math.cos(angle) * speed;
+            chicken.vy = Math.sin(angle) * speed;
+            chicken.x += Math.cos(angle) * (chicken.r - dist + 2);
+            chicken.y += Math.sin(angle) * (chicken.r - dist + 2);
+          }
+        });
+      });
+      // Remove chickens that are stopped
+      for (let i = chickens.length-1; i >= 0; i--) {
+        let chicken = chickens[i];
+        let dx = chicken.x - nest.x;
+        let dy = chicken.y - nest.y;
+        if (Math.sqrt(dx*dx + dy*dy) < nest.r - 8) {
+          score += 100 + level * 10;
+          msg.textContent = "Chicken in the nest!";
+          chickens.splice(i, 1);
+          setTimeout(() => {
+            if (level < maxLevel) {
+              level++;
+              resetLevel();
+            }
+          }, 900);
+          return;
+        }
+        else if (Math.abs(chicken.vx) < 0.2 && Math.abs(chicken.vy) < 0.2 && chicken.y + chicken.r >= canvas.height-2) {
+          chickens.splice(i, 1);
+        }
+      }
+      // If out of chickens and none moving, lose and go to level 0
+      if (chickensLeft === 0 && chickens.length === 0 && !win) {
+        level = 0;
+        resetLevel();
+      }
+    }
+
+    function gameLoop() {
+      if (!win && !(chickensLeft === 0 && chickens.length === 0)) {
+        updateChickens();
+      }
+      drawAll();
+      requestAnimationFrame(gameLoop);
+    }
+
+    // Mouse controls for aiming and shooting
+    canvas.addEventListener('mousedown', e => {
+      if (win || chickensLeft === 0 || level === 0) return;
+      let rect = canvas.getBoundingClientRect();
+      let mx = e.clientX - rect.left;
+      let my = e.clientY - rect.top;
+      // Only allow drag from launcher
+      let dist = Math.sqrt((mx-launchPos.x)**2 + (my-launchPos.y)**2);
+      if (dist < 40) {
+        dragging = true;
+        dragStart = {x: mx, y: my};
+        dragEnd = {x: mx, y: my};
+      }
+    });
+    canvas.addEventListener('mousemove', e => {
+      if (!dragging) return;
+      let rect = canvas.getBoundingClientRect();
+      let mx = e.clientX - rect.left;
+      let my = e.clientY - rect.top;
+      dragEnd = {x: mx, y: my};
+    });
+    canvas.addEventListener('mouseup', e => {
+      if (!dragging) return;
+      dragging = false;
+      let dx = launchPos.x - dragEnd.x;
+      let dy = launchPos.y - dragEnd.y;
+      let power = Math.min(Math.sqrt(dx*dx + dy*dy), 180);
+      if (chickensLeft > 0 && power > 12) {
+        chickens.push({
+          x: launchPos.x + 18,
+          y: launchPos.y,
+          r: 22,
+          vx: dx * 0.18,
+          vy: dy * 0.18,
+        });
+        chickensLeft--;
+        drawUI();
+      }
+      dragStart = null;
+      dragEnd = null;
+    });
+    canvas.addEventListener('mouseleave', () => {
+      dragging = false;
+      dragStart = null;
+      dragEnd = null;
+    });
+
+    // Keyboard controls
+    document.addEventListener('keydown', e => {
+      if (level === 0 && (e.key === 'r' || e.key === 'R')) {
+        level = 1;
+        score = 0;
+        resetLevel();
+      }
+      if (win && (e.key === 'n' || e.key === 'N')) {
+        if (level < maxLevel) {
+          level++;
+          resetLevel();
+        }
+      }
+      if ((chickensLeft === 0 && chickens.length === 0) && (e.key === 'r' || e.key === 'R')) {
+        level = 1;
+        score = 0;
+        resetLevel();
+      }
+    });
+
+    document.getElementById('mainMenuBtn').onclick = function() {
+      window.location.href = '../index.html';
+    };
+
+    resetLevel();
+    gameLoop();
+  </script>
+</body>
+</html>

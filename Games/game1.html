@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Paddle Ball Game</title>
+  <style>
+    body {
+      background: radial-gradient(ellipse at top, #23263a 0%, #181c2b 100%);
+      color: #fff;
+      font-family: Orbitron, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      height: 100vh;
+      justify-content: center;
+    }
+    #scoreBoard {
+      margin-bottom: 10px;
+      font-size: 20px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      text-shadow: 0 2px 8px #00ffd0;
+    }
+    canvas {
+      background: linear-gradient(180deg, #23263a 60%, #181c2b 100%);
+      border: 2px solid #00ffd0;
+      border-radius: 12px;
+      display: block;
+      box-shadow: 0 8px 32px #00ffd055;
+    }
+    #mainMenuBtn {
+      margin-top: 16px;
+      font-size: 18px;
+      padding: 6px 18px;
+      border-radius: 8px;
+      border: none;
+      background: #00ffd0;
+      color: #23263a;
+      font-family: Orbitron, Arial, sans-serif;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 2px 8px #00ffd055;
+    }
+  </style>
+</head>
+<body>
+  <div id="scoreBoard">Score: 0</div>
+  <canvas id="spaceShooter" width="350" height="480"></canvas>
+  <button id="mainMenuBtn">Main Menu</button>
+
+  <script>
+// --- Enhanced Paddle Ball Game ---
+    const canvas = document.getElementById('spaceShooter');
+    const ctx = canvas.getContext('2d');
+
+    // Paddle
+    let paddleW = 80, paddleH = 12;
+    let paddleX = (canvas.width - paddleW) / 2, paddleY = canvas.height - 40;
+    let paddleSpeed = 6;
+
+    // Ball
+    let ballX = canvas.width / 2, ballY = canvas.height - 60, ballR = 9;
+    let ballDX = 2, ballDY = -2.5, ballColor = "#fff"; // Slower ball speed
+    let ballTrail = [];
+
+    // Bricks
+    let rows = 5, cols = 7, brickW = 40, brickH = 16, brickGap = 8;
+    let bricks = [];
+
+    // Powerups
+    let powerups = [];
+    const powerupTypes = [
+        {type: "expand", color: "#00ffd0"},
+        {type: "shrink", color: "#ff00c8"},
+        {type: "slow", color: "#ffe600"},
+        {type: "fast", color: "#00aaff"}
+    ];
+
+    // Controls
+    let left = false, right = false, score = 0, gameOver = false;
+
+    function initBricks() {
+        bricks = [];
+        for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+                bricks.push({
+                    x: 18 + c * (brickW + brickGap),
+                    y: 40 + r * (brickH + brickGap),
+                    hit: false,
+                    color: `hsl(${(r*cols+c)*18}, 80%, 60%)`
+                });
+            }
+        }
+    }
+    function resetBall() {
+        ballX = canvas.width / 2;
+        ballY = canvas.height - 60;
+        ballDX = (Math.random() > 0.5 ? 1 : -1) * (1.5 + Math.random()*1.2); // Slower random speed
+        ballDY = -2.5;
+        ballColor = "#fff";
+        ballTrail = [];
+    }
+    function resetPaddle() {
+        paddleW = 80;
+        paddleX = (canvas.width - paddleW) / 2;
+        paddleY = canvas.height - 40;
+        paddleSpeed = 6;
+    }
+    function spawnPowerup(x, y) {
+        if (Math.random() < 0.25) {
+            let p = powerupTypes[Math.floor(Math.random()*powerupTypes.length)];
+            powerups.push({x, y, type: p.type, color: p.color, active: true});
+        }
+    }
+    function drawPaddle() {
+        ctx.save();
+        ctx.shadowColor = "#00ffd0";
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = "#00ffd0";
+        ctx.fillRect(paddleX, paddleY, paddleW, paddleH);
+        ctx.restore();
+    }
+    function drawBall() {
+        // Ball trail
+        ballTrail.push({x: ballX, y: ballY, r: ballR, color: ballColor});
+        if (ballTrail.length > 10) ballTrail.shift();
+        for (let i = 0; i < ballTrail.length; i++) {
+            let t = ballTrail[i];
+            ctx.globalAlpha = (i+1)/ballTrail.length * 0.5;
+            ctx.beginPath();
+            ctx.arc(t.x, t.y, t.r, 0, Math.PI*2);
+            ctx.fillStyle = t.color;
+            ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        // Ball
+        ctx.save();
+        ctx.shadowColor = "#fff";
+        ctx.shadowBlur = 16;
+        ctx.beginPath();
+        ctx.arc(ballX, ballY, ballR, 0, Math.PI*2);
+        ctx.fillStyle = ballColor;
+        ctx.fill();
+        ctx.restore();
+    }
+    function drawBricks() {
+        bricks.forEach(b => {
+            if (!b.hit) {
+                ctx.save();
+                ctx.shadowColor = b.color;
+                ctx.shadowBlur = 8;
+                ctx.fillStyle = b.color;
+                ctx.fillRect(b.x, b.y, brickW, brickH);
+                ctx.restore();
+            }
+        });
+    }
+    function drawPowerups() {
+        powerups.forEach(p => {
+            if (p.active) {
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 10, 0, Math.PI*2);
+                ctx.fillStyle = p.color;
+                ctx.shadowColor = p.color;
+                ctx.shadowBlur = 10;
+                ctx.fill();
+                ctx.font = "bold 12px Orbitron, Arial";
+                ctx.fillStyle = "#23263a";
+                ctx.textAlign = "center";
+                ctx.fillText(p.type[0].toUpperCase(), p.x, p.y+4);
+                ctx.restore();
+            }
+        });
+    }
+    function drawScore() {
+        ctx.fillStyle = "#fff";
+        ctx.font = "bold 18px Orbitron, Arial";
+        ctx.fillText("Score: "+score, 12, 28);
+        document.getElementById('scoreBoard').textContent = "Score: " + score;
+    }
+    function drawGameOver(win) {
+        ctx.save();
+        ctx.fillStyle = win ? "#00ffd0" : "#ff00c8";
+        ctx.font = "bold 32px Orbitron, Arial";
+        ctx.textAlign = "center";
+        ctx.shadowColor = win ? "#00ffd0" : "#ff00c8";
+        ctx.shadowBlur = 16;
+        ctx.fillText(win ? "YOU WIN!" : "GAME OVER", canvas.width/2, canvas.height/2-10);
+        ctx.font = "bold 18px Orbitron, Arial";
+        ctx.fillStyle = "#fff";
+        ctx.shadowBlur = 0;
+        ctx.fillText("Press R to Restart", canvas.width/2, canvas.height/2 + 30);
+        ctx.textAlign = "left";
+        ctx.restore();
+    }
+    function update() {
+        // Paddle movement
+        if ((left || aKey) && paddleX > 0) paddleX -= paddleSpeed;
+        if ((right || dKey) && paddleX < canvas.width - paddleW) paddleX += paddleSpeed;
+
+        // Ball movement
+        ballX += ballDX;
+        ballY += ballDY;
+
+        // Wall collision
+        if (ballX - ballR < 0) { ballX = ballR; ballDX *= -1; }
+        if (ballX + ballR > canvas.width) { ballX = canvas.width - ballR; ballDX *= -1; }
+        if (ballY - ballR < 0) { ballY = ballR; ballDY *= -1; }
+
+        // Paddle collision
+        if (
+            ballY + ballR > paddleY &&
+            ballY + ballR < paddleY + paddleH + 8 &&
+            ballX > paddleX &&
+            ballX < paddleX + paddleW
+        ) {
+            // Add angle based on where it hits the paddle
+            let hitPos = (ballX - (paddleX + paddleW/2)) / (paddleW/2);
+            let angle = hitPos * Math.PI/3; // up to 60deg
+            let speed = Math.sqrt(ballDX*ballDX + ballDY*ballDY) * 1.05;
+            ballDX = speed * Math.sin(angle);
+            ballDY = -Math.abs(speed * Math.cos(angle));
+            ballY = paddleY - ballR;
+            ballColor = "#ffe600";
+        }
+
+        // Brick collision
+        bricks.forEach(b => {
+            if (!b.hit &&
+                ballX + ballR > b.x && ballX - ballR < b.x + brickW &&
+                ballY + ballR > b.y && ballY - ballR < b.y + brickH
+            ) {
+                b.hit = true;
+                score += 10;
+                // Ball bounce
+                let prevX = ballX - ballDX, prevY = ballY - ballDY;
+                if (prevY + ballR <= b.y || prevY - ballR >= b.y + brickH) {
+                    ballDY *= -1;
+                } else {
+                    ballDX *= -1;
+                }
+                ballColor = b.color;
+                spawnPowerup(b.x + brickW/2, b.y + brickH/2);
+            }
+        });
+
+        // Powerup collision
+        powerups.forEach(p => {
+            if (p.active &&
+                p.y + 10 > paddleY && p.y - 10 < paddleY + paddleH &&
+                p.x > paddleX && p.x < paddleX + paddleW
+            ) {
+                p.active = false;
+                if (p.type === "expand") paddleW = Math.min(paddleW + 30, 140);
+                if (p.type === "shrink") paddleW = Math.max(paddleW - 25, 40);
+                if (p.type === "slow") { ballDX *= 0.7; ballDY *= 0.7; }
+                if (p.type === "fast") { ballDX *= 1.3; ballDY *= 1.3; }
+            }
+            if (p.active) p.y += 2;
+            if (p.y > canvas.height + 20) p.active = false;
+        });
+
+        // Lose
+        if (ballY - ballR > canvas.height) {
+            gameOver = true;
+        }
+        // Win
+        if (bricks.every(b => b.hit)) {
+            gameOver = true;
+        }
+    }
+    function gameLoop() {
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        drawBricks();
+        drawPowerups();
+        drawPaddle();
+        drawBall();
+        drawScore();
+        if (gameOver) {
+            drawGameOver(bricks.every(b => b.hit));
+            return;
+        }
+        update();
+        requestAnimationFrame(gameLoop);
+    }
+
+    // Controls
+    let aKey = false, dKey = false;
+    document.addEventListener('keydown', e => {
+        if (e.key === 'ArrowLeft') left = true;
+        if (e.key === 'ArrowRight') right = true;
+        if (e.key === 'a' || e.key === 'A') aKey = true;
+        if (e.key === 'd' || e.key === 'D') dKey = true;
+        if (e.key === 'r' || e.key === 'R') {
+            if (gameOver) restartGame();
+        }
+    });
+    document.addEventListener('keyup', e => {
+        if (e.key === 'ArrowLeft') left = false;
+        if (e.key === 'ArrowRight') right = false;
+        if (e.key === 'a' || e.key === 'A') aKey = false;
+        if (e.key === 'd' || e.key === 'D') dKey = false;
+    });
+
+    function restartGame() {
+        score = 0;
+        gameOver = false;
+        resetPaddle();
+        resetBall();
+        initBricks();
+        powerups = [];
+        gameLoop();
+    }
+
+    // Mouse/touch paddle control for fun
+    canvas.addEventListener('mousemove', e => {
+        let rect = canvas.getBoundingClientRect();
+        let mx = e.clientX - rect.left;
+        paddleX = Math.max(0, Math.min(mx - paddleW/2, canvas.width - paddleW));
+    });
+    canvas.addEventListener('touchmove', e => {
+        let rect = canvas.getBoundingClientRect();
+        let tx = e.touches[0].clientX - rect.left;
+        paddleX = Math.max(0, Math.min(tx - paddleW/2, canvas.width - paddleW));
+        e.preventDefault();
+    }, {passive:false});
+
+    // Start
+    resetPaddle();
+    resetBall();
+    initBricks();
+    gameLoop();
+    
+    document.getElementById('mainMenuBtn').onclick = function() {
+      window.location.href = '../index.html';
+    };
+  </script>
+</body>
+</html>
